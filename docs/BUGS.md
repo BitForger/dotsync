@@ -176,7 +176,7 @@ This list came from a code review on 2026-12-20. IDs (B1 to B24) are referenced 
 - Where: objective-c-xcode.yml
 - What happens: The push trigger has empty branches, so it never fires. The workflow does not pass CODE_SIGNING_ALLOWED=NO, so signing likely fails on runners. The scheme is picked as targets[0]. There is no test step. The Xcode version is not pinned.
 - Fix: Set the push branches. Add CODE_SIGNING_ALLOWED=NO. Name the scheme explicitly. Add a test step. Pin the Xcode version.
-- Status: Changed, never run. The workflow now has push branches, signing off, a named scheme, a test step and a pinned Xcode (26.6 on `macos-26`; local development uses 27.3).
+- Status: Fixed. The build and test job passed on pull request 3. The workflow now has push branches, signing off, a named scheme, a test step and a pinned Xcode (26.6 on `macos-26`; local development uses 27.3).
 
 ## Unverified
 
