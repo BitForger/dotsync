@@ -22,7 +22,7 @@ Goal: safe to leave running on real dotfiles. No new features.
 | Detect iCloud placeholders and files still downloading: request the download, skip the file this cycle | B2 |
 | Replace files atomically (write to a temp file, then `replaceItemAt`), creating parent folders and keeping `0600` under `~/.ssh` | B7, B9 |
 | Handle symlinks: sync the target's content and write through the link. Never replace a link with a regular file | B6 |
-| Timestamped backups in `DotSync/.dotsync/backups/<host>/<date>/`, keeping the last 20 per file, not next to the live file | B5, B16 |
+| Timestamped backups on each Mac in `~/Library/Application Support/DotSync/backups/`, keeping the last 20 per file, not next to the live file | B5, B16 |
 | Refuse to start when iCloud Drive is off, and say so in the menu | B12 |
 | CI: build and test on every push, signing off, scheme pinned; fix the team ID mismatch | B23, B24 |
 
@@ -76,4 +76,4 @@ Goal: the user can tell at a glance whether things are fine, and fix them when t
 
 1. Does iCloud Drive reliably sync dot-prefixed files and keep modification times? Test this on two Macs before 0.2 ships. If it doesn't, store cloud copies under visible names.
 2. Is it acceptable to require the user to resolve conflicts, or should one Mac be designated the primary?
-3. Should backups count against the user's iCloud storage, or live locally on each Mac only?
+3. Backups are currently kept on each Mac only. Should they also go to iCloud, where they would use storage but survive a lost Mac?
