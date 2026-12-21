@@ -26,7 +26,7 @@ Goal: safe to leave running on real dotfiles. No new features.
 | Refuse to start when iCloud Drive is off, and say so in the menu | B12 |
 | CI: build and test on every push, signing off, scheme pinned; fix the team ID mismatch | B23, B24 |
 
-Done when every known-issue test in `dotsyncTests` passes as a normal test.
+The known-issue tests for these now pass as normal tests (`RegressionTests.swift`). Current status per bug is in [BUGS.md](BUGS.md).
 
 ## Milestone 0.3: A sync engine that knows what changed
 
