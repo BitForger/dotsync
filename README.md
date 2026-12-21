@@ -8,14 +8,17 @@ DotSync runs quietly in your menu bar and keeps your dotfiles and config files i
 
 ## Features
 
-- **Menu bar app** — lives in your system status bar and stays out of the way
-- **Automatic syncing** — syncs your files every 5 minutes in the background
-- **Manual sync** — trigger a sync at any time from the menu bar
-- **Smart conflict resolution** — compares file modification dates and syncs the newest version; automatically backs up the older file before overwriting
-- **Safe sync** — never overwrites a non-empty file with an empty one
-- **Start at login** — optional Launch Agent support to start syncing automatically when you log in
-- **macOS notifications** — get notified when files are downloaded or the initial sync completes
-- **Configurable file list** — add or remove any files you want to keep in sync via the Settings window
+- **Menu bar app**: lives in your menu bar and stays out of the way
+- **Automatic syncing**: at launch, after your Mac wakes, and every 5 minutes (configurable)
+- **Manual sync**: **Sync Now** tells you what happened
+- **Change detection by content**: modification dates are ignored
+- **Conflicts are yours to decide**: if both sides changed, neither is touched until you pick one
+- **Backups**: a copy is kept before DotSync replaces a file's content
+- **Status at a glance**: the menu shows the last sync or what went wrong, and the icon changes when something needs you
+- **Start at login**: optional
+- **Configurable file list**: add or remove files in Settings; the list is shared by your Macs
+
+> **Secrets are uploaded too.** Every listed file is copied into your iCloud Drive as is, and backups are plain copies on your Mac. DotSync does not warn you or encrypt anything. Don't add private keys, tokens or credential files unless you accept that. Check files like `~/.zshrc` and `~/.gitconfig` for secrets as well.
 
 ## Default Files Synced
 
@@ -33,42 +36,109 @@ You can add or remove files in **Settings**.
 
 ## How It Works
 
-DotSync stores your files in a dedicated folder inside iCloud Drive:
+### Where things are stored
+
+In iCloud Drive, shared by your Macs:
 
 ```
 ~/Library/Mobile Documents/com~apple~CloudDocs/DotSync/
+├── files/                  synced copies, by path relative to your home folder
+│   ├── .zshrc
+│   ├── .ssh/config
+│   └── _root/etc/hosts     files outside your home folder go under _root/
+└── .dotsync/
+    └── config.json         the file list and sync interval
 ```
 
-When a sync runs, each configured file is compared between your local machine and iCloud:
+On each Mac only:
 
-- **Local is newer** → uploads to iCloud (backs up the cloud copy first)
-- **Cloud is newer** → downloads to local (backs up the local copy first)
-- **Cloud has content, local is empty/missing** → downloads from iCloud
-- **Local has content, cloud is empty/missing** → uploads to iCloud
-- **Same modification date** → no action taken
+```
+~/Library/Application Support/DotSync/
+├── state.json              what each file looked like at the last sync
+└── backups/                earlier versions of your files
+```
+
+### First launch
+
+If a Mac has never synced and there are no DotSync settings in iCloud Drive, DotSync asks whether this is your first Mac with it. Answer **No** if you already use it elsewhere: nothing is written, and syncing starts once the settings download. Answer **Yes** to create the default settings. You can change your answer later with **Set Up as First Mac…** in the menu.
+
+### What a sync does
+
+Each file's content on this Mac is compared with the copy in iCloud and with what both looked like when this Mac last synced it.
+
+| Situation | Result |
+|-----------|--------|
+| Same content | Nothing to do |
+| Only this Mac's copy changed | Uploaded |
+| Only the iCloud copy changed | Downloaded |
+| Both changed, or they differ and this Mac has never synced the file | **Conflict**: neither is touched |
+| Missing or empty on one side only | The side with content is copied over |
+| Missing or empty on both | Skipped |
+| iCloud has not finished downloading the file | Download requested, file skipped until the next sync |
+
+An empty file never replaces one with content.
+
+### Resolving conflicts
+
+A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon turns into a warning triangle and the menu lists each conflicted file with two choices:
+
+- **Keep this Mac's version**: replaces the iCloud copy. Your other Macs then receive it, or report a conflict if they have changes of their own.
+- **Use iCloud version**: replaces the file on this Mac.
+
+Either way you are asked to confirm, and the version being replaced is backed up first. To merge the two by hand, open the iCloud copy (**Open iCloud Folder**, then `files/`; press ⇧⌘. in Finder to see dotfiles), edit your local file, and choose **Keep this Mac's version**.
+
+### Backups
+
+Before a sync or a conflict choice replaces different, non-empty content, the old content is saved on the Mac doing the replacing:
+
+```
+~/Library/Application Support/DotSync/backups/<path relative to home>/<UTC time>-<n>-local|cloud
+```
+
+`local` means it was this Mac's file, `cloud` means it was the iCloud copy. The last 20 versions of each file are kept. To restore one, copy it back over your file. Backups cover only what DotSync replaces, not your own edits, and they are not synced.
+
+### Things to know
+
+- **Deletions don't propagate.** A file deleted (or emptied) on one Mac is copied back from the other side. To stop syncing a file, remove it from the list first. The list is shared, so this applies to all your Macs, and the copy in iCloud stays until you delete it.
+- **Symlinks**: if a listed file is a symlink (a dotfiles repo, say), DotSync syncs the content of its target and writes through the link, leaving the link in place. Symlinks inside the iCloud `files/` folder are not followed.
+- **Folders can't be synced**, only individual files.
+- **Permissions**: files in `~/.ssh` are written with mode `0600`.
+- **iCloud Drive must be on.** Without it nothing is synced and the menu says so.
+- A change to the sync interval takes effect after the next sync. The interval is `syncIntervalMinutes` in `config.json` (minimum 1); there is no setting for it in the app.
+
+### Upgrading from an earlier version
+
+**Upgrade all your Macs together.** Earlier versions stored files directly in the `DotSync` folder, under their file name only. This version copies those into `files/` the first time it needs them and leaves the originals in place. A Mac still running an earlier version keeps reading and writing the old copies, so changes no longer travel between old and new versions.
+
+A file whose name is shared by several listed files (two files called `config`, or any `config.json`) is not copied over, because the old layout can't tell them apart. After every Mac is upgraded you can delete the old copies and any `.backup` files left next to your dotfiles.
 
 ## Requirements
 
-- macOS 13 (Ventura) or later
+- macOS 14 (Sonoma) or later
 - iCloud Drive enabled
+
+App Sandbox is turned off on purpose, so DotSync can read and write files such as `~/.ssh/config`.
 
 ## Installation
 
 1. Download the latest release from the [Releases](../../releases) page
 2. Move `DotSync.app` to your `/Applications` folder
 3. Launch the app — it will appear in your menu bar
-4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login
+4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
 
 ## Usage
 
-Click the **↺** icon in the menu bar to access the following options:
+Click the DotSync icon in the menu bar. The top of the menu shows when the last sync ran, or what is wrong (iCloud Drive unavailable, failed files and why, files waiting to download, conflicts).
 
 | Menu Item | Description |
 |-----------|-------------|
-| **Sync Now** | Immediately sync all configured files |
-| **Open Settings…** | Open the Settings window to manage files and preferences |
+| **Conflict: *file*** | Shown for each conflicted file; choose which version to keep |
+| **Sync Now** | Sync immediately and report the result in a notification |
+| **Open Settings…** | Manage files and preferences |
 | **Open iCloud Folder** | Open the DotSync folder in iCloud Drive in Finder |
 | **Quit** | Quit the app |
+
+Automatic syncs notify you only when a new problem appears, when files are downloaded, and when the first sync after launch succeeds.
 
 ### Settings Window
 
@@ -76,8 +146,8 @@ In the Settings window you can:
 
 - **Add files** — type a file path (e.g. `~/.bashrc`) and click **Add**
 - **Remove files** — click the trash icon next to any file to stop syncing it
-- **Reset to Defaults** — restore the default list of files
-- **Start at Login** — toggle the Launch Agent to start DotSync automatically on login
+- **Reset to Defaults** — restore the default list of files (asks first)
+- **Start at Login** — start DotSync automatically when you log in
 
 ## Building from Source
 
@@ -89,6 +159,25 @@ This project is built with **Swift** and **SwiftUI** using Xcode.
    ```
 2. Open `dotsync.xcodeproj` in Xcode
 3. Select your target Mac and press **⌘R** to build and run
+
+## Testing by Hand
+
+Debug builds can run against pretend home folders and a pretend iCloud Drive, so your real dotfiles and iCloud are never touched:
+
+```sh
+scripts/test-mode.sh          # a pretend Mac called mac-a
+scripts/test-mode.sh mac-b    # a second one sharing the same pretend iCloud
+scripts/test-mode.sh reset    # delete ~/DotSyncTest and start over
+```
+
+Quit DotSync from its menu before switching Macs. The menu says **Test mode** so you can tell it apart from an installed copy. To walk through a conflict:
+
+1. Run `mac-a` and answer **Yes, Set Up This Mac**. Quit.
+2. Run `mac-b`. Its files differ from the copies in iCloud, so each one is listed as a conflict. Resolve one each way.
+3. To see the first-launch wait, run `reset`, then `mac-b`, and answer **No, Wait for iCloud**.
+4. To see iCloud Drive turned off, rename `~/DotSyncTest/icloud` while the app runs, then choose **Sync Now**.
+
+Start at Login is disabled in test mode. Real iCloud behavior, such as downloads and syncing dot-files, can only be checked on two real Macs.
 
 ## License
 

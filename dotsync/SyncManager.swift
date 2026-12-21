@@ -5,157 +5,418 @@
 //  Created by Noah on 2/27/26.
 //
 
+import CryptoKit
 import Foundation
 import UserNotifications
 
+nonisolated enum SyncSide: String, Sendable {
+    case local, cloud
+}
+
 actor SyncManager {
-    let fileManager = FileManager.default
+    static let backupsKeptPerFile = 20
+
     var iCloudContainerURL: URL?
-    
-    private var config: SyncConfig
+    private(set) var lastResult: SyncResult?
+    private(set) var lastSyncDate: Date?
+    /// From the last config that could be read.
+    private(set) var syncIntervalMinutes = 5
+
+    private let cloudURL: URL
+    private let homeURL: URL
+    /// In test mode, files outside the pretend home are refused so real ones can't be touched.
+    private let confinedToHome: Bool
+    private let configURL: URL
+    private let localConfigURL: URL
+    private let stateURL: URL
+    private let backupsURL: URL
+    private let notify: @Sendable (String) async -> Void
+
+    private var running: Task<SyncResult, Never>?
+    private var runID = 0
+    private var reportRequested = false
     private var hasCompletedFirstSync = false
-    
-    init() {
-        self.config = SyncConfig.load()
-        
-        let home = fileManager.homeDirectoryForCurrentUser
-        let iCloudDrive = home
-            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
-            .appendingPathComponent("DotSync")
-        
-        self.iCloudContainerURL = iCloudDrive
-        
-        if !fileManager.fileExists(atPath: iCloudDrive.path) {
-            try? fileManager.createDirectory(at: iCloudDrive, withIntermediateDirectories: true)
+    private var reportedProblems: String?
+
+    /// All parameters default to the real locations; tests inject temp directories.
+    /// Everything not given is derived from `homeURL` (and the config from `cloudBaseURL`).
+    init(cloudBaseURL: URL? = nil,
+         configURL: URL? = nil,
+         localConfigURL: URL? = nil,
+         notificationsEnabled: Bool = true,
+         homeURL: URL? = nil,
+         stateURL: URL? = nil,
+         backupsURL: URL? = nil,
+         confinedToHome: Bool? = nil,
+         notify: (@Sendable (String) async -> Void)? = nil) {
+        let locations = Locations.current
+        let home = homeURL ?? locations.home
+        let support = home.appendingPathComponent("Library/Application Support/DotSync")
+        let cloud = cloudBaseURL
+            ?? (homeURL == nil
+                ? locations.cloud
+                : home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/DotSync"))
+        self.confinedToHome = confinedToHome ?? locations.isTestMode
+
+        self.homeURL = home
+        self.cloudURL = cloud
+        self.iCloudContainerURL = cloud
+        self.configURL = configURL ?? cloud.appendingPathComponent(".dotsync/config.json")
+        self.localConfigURL = localConfigURL ?? support.appendingPathComponent("config.json")
+        self.stateURL = stateURL ?? support.appendingPathComponent("state.json")
+        self.backupsURL = backupsURL ?? support.appendingPathComponent("backups")
+        self.notify = notify ?? { body in
+            if notificationsEnabled { await SyncManager.postNotification(body: body) }
         }
     }
-    
-    func sync() async {
-        self.config = SyncConfig.load()
-        guard let cloudURL = iCloudContainerURL else {
-            print("iCloud not available")
+
+    // MARK: - Setup
+
+    /// The user says no other Mac has DotSync: writes the default settings, unless some
+    /// have arrived in the meantime. Returns false if they can't be written yet.
+    func setUpAsFirstMac() -> Bool {
+        // A run still in flight saw no settings; the next sync must not join it.
+        defer { running = nil }
+        guard isAvailable else { return false }
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        switch status {
+        case .ok: return true
+        case .absent: return config.save(to: configURL)
+        case .pending, .unreadable: return false
+        }
+    }
+
+    // MARK: - Sync
+
+    /// Calls made while a sync is running share its result. A run sends at most one
+    /// notification; with `reportingResult` (the user asked) it always sends one.
+    @discardableResult
+    func sync(reportingResult: Bool = false) async -> SyncResult {
+        if reportingResult { reportRequested = true }
+        if let running { return await running.value }
+        runID += 1
+        let id = runID
+        let task = Task {
+            let result = self.syncAllFiles()
+            self.lastResult = result
+            self.lastSyncDate = Date()
+            if let body = self.notificationBody(for: result) {
+                await self.notify(body)
+            }
+            if id == self.runID {
+                self.running = nil
+                // A request that arrived during `notify` was answered by that notification.
+                self.reportRequested = false
+            }
+            return result
+        }
+        running = task
+        return await task.value
+    }
+
+    /// Settles a conflict: backs up the other side, then replaces it with `side`.
+    func resolve(_ path: String, keeping side: SyncSide) throws {
+        // A run still sending its notification predates this change; the next sync must not join it.
+        defer { running = nil }
+        guard isAvailable else { throw SyncError.unavailable }
+        try createCloudFolders()
+
+        let file = try SyncPath(path, home: homeURL.path)
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        var state = loadState()
+        // Keeping the local version may replace a symlink in the cloud (never follows it).
+        let pair = try prepare(file,
+                               migrate: status == .ok && state[file.relative] == nil
+                                   && !ambiguousNames(config.filesToSync).contains(file.name.lowercased()),
+                               allowCloudSymlink: side == .local)
+        guard let pair else { throw SyncError.pending }
+
+        let winner = side == .local ? pair.localTarget : pair.cloud
+        guard let data = try contents(winner), !data.isEmpty else { throw SyncError.nothingToKeep }
+        try copy(data, from: winner, to: side == .local ? .cloud : .local, of: file, pair)
+
+        state[file.relative] = hash(data)
+        try saveState(state)
+    }
+
+    private func syncAllFiles() -> SyncResult {
+        var result = SyncResult()
+        guard isAvailable else {
+            result.unavailable = true
+            return result
+        }
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        // A Mac that has never synced writes nothing until there are settings to follow:
+        // they may exist on another Mac and not have reached this one yet.
+        if status == .absent && !FileManager.default.fileExists(atPath: stateURL.path) {
+            result.needsSetup = true
+            return result
+        }
+        do {
+            try createCloudFolders()
+        } catch {
+            result.failed.append(.init(path: cloudURL.path, reason: error.localizedDescription))
+            return result
+        }
+        // Without the real file list, syncing could upload files the user removed from it.
+        switch status {
+        case .ok:
+            syncIntervalMinutes = config.syncIntervalMinutes
+        case .absent:
+            // This Mac has synced before, so the settings were removed: start them again.
+            config.save(to: configURL)
+        case .pending(let url):
+            result.pending.append(url.path)
+            return result
+        case .unreadable(let url):
+            result.failed.append(.init(path: url.path, reason: "config is unreadable"))
+            return result
+        }
+
+        let ambiguous = ambiguousNames(config.filesToSync)
+        var state = loadState()
+        var seen: Set<String> = []
+
+        for path in config.filesToSync {
+            do {
+                let file = try SyncPath(path, home: homeURL.path)
+                guard seen.insert(file.relative).inserted else { continue }
+                try syncFile(file, configuredAs: path, ambiguous: ambiguous, state: &state, result: &result)
+            } catch {
+                print("Sync failed for \(path): \(error.localizedDescription)")
+                result.failed.append(.init(path: path, reason: error.localizedDescription))
+            }
+        }
+
+        do {
+            try saveState(state)
+        } catch {
+            result.failed.append(.init(path: stateURL.path, reason: error.localizedDescription))
+        }
+        return result
+    }
+
+    private func syncFile(_ file: SyncPath, configuredAs path: String, ambiguous: Set<String>,
+                          state: inout [String: String], result: inout SyncResult) throws {
+        // Once this Mac has synced a file, an old flat copy is stale and must not come back.
+        let migrate = state[file.relative] == nil && !ambiguous.contains(file.name.lowercased())
+        guard let pair = try prepare(file, migrate: migrate) else {
+            result.pending.append(path)
             return
         }
-        
-        var downloadedFiles: [String] = []
-        
-        for filePath in config.filesToSync {
-            let expandedPath = NSString(string: filePath).expandingTildeInPath
-            let localURL = URL(fileURLWithPath: expandedPath)
-            let fileName = localURL.lastPathComponent
-            let cloudFileURL = cloudURL.appendingPathComponent(fileName)
-            
-            let didDownload = await syncFile(localURL: localURL, cloudURL: cloudFileURL)
-            if didDownload {
-                downloadedFiles.append(fileName)
-            }
+        let local = try contents(pair.localTarget)
+        let cloud = try contents(pair.cloud)
+        let localHasContent = local?.isEmpty == false
+        let cloudHasContent = cloud?.isEmpty == false
+
+        func upload(_ data: Data) throws {
+            try copy(data, from: pair.localTarget, to: .cloud, of: file, pair)
+            state[file.relative] = hash(data)
+            result.uploaded.append(path)
         }
-        
-        // Notify on first sync completion or when downloads occur
-        if !hasCompletedFirstSync {
-            hasCompletedFirstSync = true
-            await postNotification(body: "Initial sync complete")
-        } else if !downloadedFiles.isEmpty {
-            let body = downloadedFiles.count == 1
-                ? "Downloaded \(downloadedFiles[0])"
-                : "Downloaded \(downloadedFiles.count) files"
-            await postNotification(body: body)
+        func download(_ data: Data) throws {
+            try copy(data, from: pair.cloud, to: .local, of: file, pair)
+            state[file.relative] = hash(data)
+            result.downloaded.append(path)
         }
-    }
-    
-    private func syncFile(localURL: URL, cloudURL: URL) async -> Bool {
-        print("Syncing file: \(localURL.path) -> \(cloudURL.path)")
-        let localExists = fileManager.fileExists(atPath: localURL.path)
-        let cloudExists = fileManager.fileExists(atPath: cloudURL.path)
-        
-        // Get file sizes - NEVER overwrite with empty file
-        let localSize = (try? fileManager.attributesOfItem(atPath: localURL.path)[.size] as? Int) ?? 0
-        let cloudSize = (try? fileManager.attributesOfItem(atPath: cloudURL.path)[.size] as? Int) ?? 0
-        
-        let localDate = (try? fileManager.attributesOfItem(atPath: localURL.path)[.modificationDate] as? Date) ?? Date.distantPast
-        let cloudDate = (try? fileManager.attributesOfItem(atPath: cloudURL.path)[.modificationDate] as? Date) ?? Date.distantPast
-        
-        // SAFETY: Never overwrite a file with an empty one
-        if localExists && localSize > 0 && (!cloudExists || cloudSize == 0) {
-            // Local has content, cloud is empty/missing → Upload
-            do {
-                if cloudExists {
-                    try fileManager.removeItem(at: cloudURL)
-                }
-                try fileManager.copyItem(at: localURL, to: cloudURL)
-                print("✅ Uploaded: \(localURL.lastPathComponent)")
-            } catch {
-                print("❌ Upload failed: \(error.localizedDescription)")
-            }
-            return false
-            
-        } else if cloudExists && cloudSize > 0 && (!localExists || localSize == 0) {
-            // Cloud has content, local is empty/missing → Download
-            do {
-                if localExists {
-                    try fileManager.removeItem(at: localURL)
-                }
-                try fileManager.copyItem(at: cloudURL, to: localURL)
-                print("✅ Downloaded: \(localURL.lastPathComponent)")
-                return true
-            } catch {
-                print("❌ Download failed: \(error.localizedDescription)")
-                return false
-            }
-            
-        } else if localExists && cloudExists && localSize > 0 && cloudSize > 0 {
-            // Both exist with content - compare dates
-            if localDate > cloudDate {
-                // Local is newer → Upload (backup cloud first)
-                do {
-                    let backupURL = cloudURL.appendingPathExtension("backup")
-                    try? fileManager.removeItem(at: backupURL)
-                    try fileManager.moveItem(at: cloudURL, to: backupURL)
-                    try fileManager.copyItem(at: localURL, to: cloudURL)
-                    print("✅ Updated cloud: \(localURL.lastPathComponent)")
-                } catch {
-                    print("❌ Cloud update failed: \(error.localizedDescription)")
-                }
-                return false
-                
-            } else if cloudDate > localDate {
-                // Cloud is newer → Download (backup local first)
-                var success = false
-                do {
-                    let backupURL = localURL.appendingPathExtension("backup")
-                    try? fileManager.removeItem(at: backupURL)
-                    try fileManager.moveItem(at: localURL, to: backupURL)
-                    try fileManager.copyItem(at: cloudURL, to: localURL)
-                    print("✅ Updated local: \(localURL.lastPathComponent)")
-                    success = true
-                } catch {
-                    print("❌ Local update failed: \(error.localizedDescription)")
-                    // Restore from backup if copy failed
-                    let backupURL = localURL.appendingPathExtension("backup")
-                    try? fileManager.moveItem(at: backupURL, to: localURL)
-                }
-                return success
+
+        // An empty file never replaces one with content.
+        if let local, localHasContent, !cloudHasContent {
+            try upload(local)
+        } else if let cloud, cloudHasContent, !localHasContent {
+            try download(cloud)
+        } else if let local, let cloud, localHasContent, cloudHasContent {
+            let localHash = hash(local)
+            let cloudHash = hash(cloud)
+            if localHash == cloudHash {
+                state[file.relative] = localHash
+            } else if state[file.relative] == cloudHash {
+                try upload(local)
+            } else if state[file.relative] == localHash {
+                try download(cloud)
             } else {
-                print("⏭️ Skipped (same date): \(localURL.lastPathComponent)")
+                result.conflicts.append(path)
             }
         } else {
-            print("⚠️ Skipped (both empty or missing): \(localURL.lastPathComponent)")
+            result.skipped.append(path)
         }
-        return false
     }
-    
-    private func postNotification(body: String) async {
+
+    // MARK: - Files
+
+    private struct Pair {
+        /// Where the local content really lives: the end of any symlink chain.
+        let localTarget: String
+        let cloud: String
+    }
+
+    /// Locates both sides, copying over an old flat cloud copy if `migrate`. nil means iCloud
+    /// still has to download something (the download has been requested).
+    private func prepare(_ file: SyncPath, migrate: Bool, allowCloudSymlink: Bool = false) throws -> Pair? {
+        var cloud = cloudURL.appendingPathComponent("files").path
+        let parts = file.relative.split(separator: "/")
+        for (index, part) in ([""] + parts).enumerated() {
+            if !part.isEmpty { cloud += "/" + part }
+            if try FileOps.type(cloud) == .typeSymbolicLink, !(allowCloudSymlink && index == parts.count) {
+                throw SyncError.cloudSymlink
+            }
+        }
+
+        let localTarget = try FileOps.followLinks(file.local)
+        if confinedToHome {
+            for path in [file.local, localTarget] {
+                let inside = path.hasPrefix(homeURL.path + "/") && !path.split(separator: "/").contains("..")
+                if !inside { throw SyncError.outsideTestHome }
+            }
+        }
+        for path in [localTarget, cloud] where FileOps.isAwaitingDownload(path) {
+            FileOps.requestDownload(path)
+            return nil
+        }
+
+        // Old flat layout: <cloud>/<basename>. Copied, never removed.
+        if try migrate && FileOps.type(cloud) == nil {
+            let legacy = cloudURL.appendingPathComponent(file.name).path
+            if FileOps.isAwaitingDownload(legacy) {
+                FileOps.requestDownload(legacy)
+                return nil
+            }
+            if try FileOps.type(legacy) == .typeRegular, let data = try contents(legacy), !data.isEmpty {
+                try FileOps.write(data, to: cloud, mode: file.isInSSHFolder ? 0o600 : FileOps.mode(legacy) ?? 0o644)
+            }
+        }
+        return Pair(localTarget: localTarget, cloud: cloud)
+    }
+
+    /// Basenames that do not identify one file in the old flat layout.
+    private func ambiguousNames(_ paths: [String]) -> Set<String> {
+        let files = paths.compactMap { try? SyncPath($0, home: homeURL.path) }
+        let unique = Dictionary(files.map { ($0.relative, $0.name.lowercased()) }, uniquingKeysWith: { first, _ in first })
+        let counts = Dictionary(unique.values.map { ($0, 1) }, uniquingKeysWith: +)
+        // The old app config was <cloud>/config.json.
+        return Set(counts.filter { $0.value > 1 }.keys).union(["config.json"])
+    }
+
+    /// nil if missing. Does not follow symlinks: callers pass resolved paths.
+    private func contents(_ path: String) throws -> Data? {
+        switch try FileOps.type(path) {
+        case nil: return nil
+        case .typeRegular?: return try Data(contentsOf: URL(fileURLWithPath: path))
+        case .typeDirectory?: throw SyncError.isDirectory
+        case .typeSymbolicLink?: throw SyncError.cloudSymlink
+        default: throw SyncError.invalidPath("not a regular file")
+        }
+    }
+
+    /// Backs up whatever `side` holds, then atomically replaces it with `data`.
+    private func copy(_ data: Data, from source: String, to side: SyncSide, of file: SyncPath, _ pair: Pair) throws {
+        let destination = side == .local ? pair.localTarget : pair.cloud
+        let existingType = try FileOps.type(destination)
+        if existingType != .typeSymbolicLink, let old = try contents(destination), !old.isEmpty, old != data {
+            try backUp(old, of: file, from: side)
+        }
+
+        let sshFolder = homeURL.appendingPathComponent(".ssh").path
+        let isSecret = file.isInSSHFolder || destination.hasPrefix(sshFolder + "/")
+        if side == .local, destination.hasPrefix(sshFolder + "/"), try FileOps.type(sshFolder) == nil {
+            try FileManager.default.createDirectory(atPath: sshFolder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+        }
+
+        let existingMode = existingType == .typeRegular ? FileOps.mode(destination) : nil
+        let mode = isSecret ? 0o600 : existingMode ?? FileOps.mode(source) ?? 0o644
+        try FileOps.write(data, to: destination, mode: mode)
+        print("\(side == .local ? "Downloaded" : "Uploaded"): \(file.local)")
+    }
+
+    private func backUp(_ data: Data, of file: SyncPath, from side: SyncSide) throws {
+        let fileManager = FileManager.default
+        let directory = backupsURL.appendingPathComponent(file.relative).path
+        try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true,
+                                        attributes: [.posixPermissions: 0o700])
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss.SSS"
+        let stamp = formatter.string(from: Date())
+
+        // Names sort oldest first, including several within one millisecond.
+        let existing = try fileManager.contentsOfDirectory(atPath: directory)
+        var sequence = 0
+        var prefix = ""
+        repeat {
+            prefix = stamp + String(format: "-%03d-", sequence)
+            sequence += 1
+        } while existing.contains { $0.hasPrefix(prefix) }
+        try FileOps.write(data, to: directory + "/" + prefix + side.rawValue, mode: 0o600)
+
+        let backups = try fileManager.contentsOfDirectory(atPath: directory)
+            .filter { $0.hasSuffix("-local") || $0.hasSuffix("-cloud") }
+            .sorted()
+        for name in backups.dropLast(Self.backupsKeptPerFile) {
+            try? fileManager.removeItem(atPath: directory + "/" + name)
+        }
+    }
+
+    // MARK: - Cloud folder and state
+
+    /// False when iCloud Drive (the folder that holds ours) is missing. We never create it.
+    private var isAvailable: Bool {
+        FileOps.isDirectory(cloudURL.deletingLastPathComponent().path)
+    }
+
+    private func createCloudFolders() throws {
+        try FileManager.default.createDirectory(at: cloudURL.appendingPathComponent(".dotsync"),
+                                                withIntermediateDirectories: true)
+    }
+
+    /// Hash of each file's content when this Mac last saw both sides match. A missing or
+    /// damaged state file only means differing files are reported as conflicts.
+    private func loadState() -> [String: String] {
+        guard let data = try? Data(contentsOf: stateURL),
+              let state = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return state
+    }
+
+    private func saveState(_ state: [String: String]) throws {
+        try FileOps.write(try JSONEncoder().encode(state), to: stateURL.path, mode: 0o600)
+    }
+
+    private func hash(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // MARK: - Notifications
+
+    private func notificationBody(for result: SyncResult) -> String? {
+        let requested = reportRequested
+        reportRequested = false
+
+        let problems = result.problemSummary
+        let isNewProblem = problems != reportedProblems
+        reportedProblems = problems
+        let isFirstSuccess = !hasCompletedFirstSync && problems == nil && result.pending.isEmpty
+        if isFirstSuccess { hasCompletedFirstSync = true }
+
+        if requested { return result.report }
+        // Report a problem when it appears or changes, not on every timer tick.
+        if let problems, isNewProblem { return problems }
+        if isFirstSuccess { return "Initial sync complete" }
+        switch result.downloaded.count {
+        case 0: return nil
+        case 1: return "Downloaded \(result.downloaded[0])"
+        default: return "Downloaded \(result.downloaded.count) files"
+        }
+    }
+
+    private static func postNotification(body: String) async {
         let content = UNMutableNotificationContent()
         content.title = "DotSync"
         content.body = body
         content.sound = .default
-        
-        let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
-            content: content,
-            trigger: nil
-        )
-        
+
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }
 }

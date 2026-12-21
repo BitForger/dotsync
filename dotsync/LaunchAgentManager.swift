@@ -8,25 +8,50 @@
 import Foundation
 import ServiceManagement
 
+/// The part of `SMAppService` used here, so tests never touch the real login item.
+protocol LoginItemService {
+    var status: SMAppService.Status { get }
+    func register() throws
+    func unregister() throws
+}
+
+extension SMAppService: LoginItemService {}
+
+struct LoginItemState: Equatable {
+    var isEnabled = false
+    var requiresApproval = false
+    var errorMessage: String?
+}
+
 struct LaunchAgentManager {
-    
-    static var isEnabled: Bool {
-        SMAppService.mainApp.status == .enabled
+
+    static func state(of service: LoginItemService = SMAppService.mainApp) -> LoginItemState {
+        let status = service.status
+        return LoginItemState(isEnabled: status == .enabled,
+                              requiresApproval: status == .requiresApproval)
     }
-    
-    static func enable() {
+
+    /// Registers or unregisters, then reports what the system says now, which may differ from the request.
+    static func setEnabled(_ enabled: Bool,
+                           service: LoginItemService = SMAppService.mainApp) -> LoginItemState {
+        var failure: Error?
         do {
-            try SMAppService.mainApp.register()
+            if enabled {
+                try service.register()
+            } else {
+                try service.unregister()
+            }
         } catch {
-            print("Failed to enable login item: \(error)")
+            failure = error
         }
-    }
-    
-    static func disable() {
-        do {
-            try SMAppService.mainApp.unregister()
-        } catch {
-            print("Failed to disable login item: \(error)")
+
+        var result = state(of: service)
+        // Needing approval explains itself in the UI, even if register() also threw.
+        if result.isEnabled != enabled && !result.requiresApproval {
+            let action = enabled ? "enable" : "disable"
+            result.errorMessage = "Couldn't \(action) start at login."
+                + (failure.map { " \($0.localizedDescription)" } ?? "")
         }
+        return result
     }
 }
