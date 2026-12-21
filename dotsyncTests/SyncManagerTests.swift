@@ -491,9 +491,104 @@ struct SyncManagerTests {
         #expect(results[1] == results[0])
         #expect(await log.messages.count == 1)
     }
+
+    @Test func requestedRunSendsExactlyOneNotification() async throws {
+        let sb = try Sandbox()
+        let f = try sb.write(sb.localFile("f"), "mine")
+        try sb.write(sb.cloudFile("f"), "theirs")
+        let log = Log()
+        let mgr = sb.manager(syncingPaths: [f.path]) { await log.add($0) }
+        await mgr.sync(reportingResult: true)
+        await mgr.sync()                        // automatic: already reported
+        await mgr.sync(reportingResult: true)   // asked again: answered again
+        #expect(await log.messages == ["Conflict: \(f.path)", "Conflict: \(f.path)"])
+    }
+
+    @Test func requestedFirstRunReportsOnceInsteadOfInitialSync() async throws {
+        let sb = try Sandbox()
+        let f = try sb.write(sb.localFile("f"), "x")
+        let log = Log()
+        let mgr = sb.manager(syncingPaths: [f.path]) { await log.add($0) }
+        await mgr.sync(reportingResult: true)
+        await mgr.sync()
+        #expect(await log.messages == ["Sync completed: 1 uploaded"])
+    }
+
+    @Test func requestJoiningASendingRunDoesNotLeakIntoTheNextOne() async throws {
+        let sb = try Sandbox()
+        let f = try sb.write(sb.localFile("f"), "x")
+        let gate = Gate()
+        let mgr = sb.manager(syncingPaths: [f.path]) { await gate.send($0) }
+        async let first = mgr.sync()
+        for await _ in gate.started { break }
+        async let second = mgr.sync(reportingResult: true)
+        try await Task.sleep(for: .milliseconds(100))
+        gate.open()
+        _ = await (first, second)
+        await mgr.sync()
+        #expect(await gate.log.messages == ["Initial sync complete"])
+    }
+
+    @Test func syncAfterResolveDoesNotJoinAnOlderRun() async throws {
+        let (sb, f, _) = try await conflicted()
+        let gate = Gate()
+        let mgr = sb.manager(syncingPaths: [f.path]) { await gate.send($0) }
+        async let first = mgr.sync()
+        for await _ in gate.started { break }
+        try await mgr.resolve(f.path, keeping: .local)
+        async let second = mgr.sync()
+        try await Task.sleep(for: .milliseconds(100))
+        gate.open()
+        let results = await [first, second]
+        #expect(results[0].conflicts == [f.path])
+        #expect(results[1].conflicts.isEmpty)
+        #expect(await mgr.lastResult == results[1])
+    }
+
+    @Test func exposesLastRunAndConfiguredInterval() async throws {
+        let sb = try Sandbox()
+        SyncConfig(filesToSync: [], syncIntervalMinutes: 42).save(to: sb.configURL)
+        let mgr = sb.bareManager()
+        #expect(await mgr.lastResult == nil)
+        let result = await mgr.sync()
+        #expect(await mgr.lastResult == result)
+        #expect(await mgr.lastSyncDate != nil)
+        #expect(await mgr.syncIntervalMinutes == 42)
+
+        // An unreadable config keeps the interval last read.
+        try sb.write(sb.configURL, "nope")
+        await mgr.sync()
+        #expect(await mgr.syncIntervalMinutes == 42)
+    }
+}
+
+/// The first notification stays "in flight" until `open()`.
+private struct Gate: Sendable {
+    let log = Log()
+    let started: AsyncStream<Void>
+    private let didStart: AsyncStream<Void>.Continuation
+    private let release: AsyncStream<Void>
+    private let releaser: AsyncStream<Void>.Continuation
+
+    init() {
+        (started, didStart) = AsyncStream.makeStream(of: Void.self)
+        (release, releaser) = AsyncStream.makeStream(of: Void.self)
+    }
+
+    func send(_ message: String) async {
+        guard await log.add(message) == 1 else { return }
+        didStart.yield()
+        for await _ in release { break }
+    }
+
+    func open() { releaser.finish() }
 }
 
 private actor Log {
     var messages: [String] = []
-    func add(_ message: String) { messages.append(message) }
+    @discardableResult
+    func add(_ message: String) -> Int {
+        messages.append(message)
+        return messages.count
+    }
 }

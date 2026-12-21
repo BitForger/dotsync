@@ -38,4 +38,18 @@ nonisolated struct SyncResult: Sendable, Equatable {
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
+
+    /// What a run the user asked for reports. Says "completed" only if every file was handled.
+    var report: String {
+        var lines = problemSummary.map { [$0] } ?? []
+        if !unavailable && !pending.isEmpty {
+            lines.append("Waiting for download: " + pending.joined(separator: ", "))
+        }
+        if !lines.isEmpty { return lines.joined(separator: "\n") }
+
+        var counts: [String] = []
+        if !uploaded.isEmpty { counts.append("\(uploaded.count) uploaded") }
+        if !downloaded.isEmpty { counts.append("\(downloaded.count) downloaded") }
+        return "Sync completed: " + (counts.isEmpty ? "no changes" : counts.joined(separator: ", "))
+    }
 }

@@ -3,7 +3,7 @@ import Testing
 @testable import dotsync
 
 extension Tag {
-    @Tag static var knownBug: Self
+    @Tag static var regression: Self
 }
 
 /// A throwaway directory tree. Nothing in the tests touches the real home dir or iCloud.

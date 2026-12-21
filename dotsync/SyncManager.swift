@@ -17,6 +17,10 @@ actor SyncManager {
     static let backupsKeptPerFile = 20
 
     var iCloudContainerURL: URL?
+    private(set) var lastResult: SyncResult?
+    private(set) var lastSyncDate: Date?
+    /// From the last config that could be read.
+    private(set) var syncIntervalMinutes = 5
 
     private let cloudURL: URL
     private let homeURL: URL
@@ -27,6 +31,8 @@ actor SyncManager {
     private let notify: @Sendable (String) async -> Void
 
     private var running: Task<SyncResult, Never>?
+    private var runID = 0
+    private var reportRequested = false
     private var hasCompletedFirstSync = false
     private var reportedProblems: String?
 
@@ -59,16 +65,26 @@ actor SyncManager {
 
     // MARK: - Sync
 
-    /// Calls made while a sync is running share its result.
+    /// Calls made while a sync is running share its result. A run sends at most one
+    /// notification; with `reportingResult` (the user asked) it always sends one.
     @discardableResult
-    func sync() async -> SyncResult {
+    func sync(reportingResult: Bool = false) async -> SyncResult {
+        if reportingResult { reportRequested = true }
         if let running { return await running.value }
+        runID += 1
+        let id = runID
         let task = Task {
             let result = self.syncAllFiles()
+            self.lastResult = result
+            self.lastSyncDate = Date()
             if let body = self.notificationBody(for: result) {
                 await self.notify(body)
             }
-            self.running = nil
+            if id == self.runID {
+                self.running = nil
+                // A request that arrived during `notify` was answered by that notification.
+                self.reportRequested = false
+            }
             return result
         }
         running = task
@@ -77,6 +93,8 @@ actor SyncManager {
 
     /// Settles a conflict: backs up the other side, then replaces it with `side`.
     func resolve(_ path: String, keeping side: SyncSide) throws {
+        // A run still sending its notification predates this change; the next sync must not join it.
+        defer { running = nil }
         guard isAvailable else { throw SyncError.unavailable }
         try createCloudFolders()
 
@@ -115,7 +133,7 @@ actor SyncManager {
         // Without the real file list, syncing could upload files the user removed from it.
         switch status {
         case .ok:
-            break
+            syncIntervalMinutes = config.syncIntervalMinutes
         case .pending(let url):
             result.pending.append(url.path)
             return result
@@ -335,15 +353,19 @@ actor SyncManager {
     // MARK: - Notifications
 
     private func notificationBody(for result: SyncResult) -> String? {
-        let problems = result.problemSummary
-        defer { reportedProblems = problems }
-        // Report a problem when it appears or changes, not on every timer tick.
-        if let problems, problems != reportedProblems { return problems }
+        let requested = reportRequested
+        reportRequested = false
 
-        if !hasCompletedFirstSync, problems == nil, result.pending.isEmpty {
-            hasCompletedFirstSync = true
-            return "Initial sync complete"
-        }
+        let problems = result.problemSummary
+        let isNewProblem = problems != reportedProblems
+        reportedProblems = problems
+        let isFirstSuccess = !hasCompletedFirstSync && problems == nil && result.pending.isEmpty
+        if isFirstSuccess { hasCompletedFirstSync = true }
+
+        if requested { return result.report }
+        // Report a problem when it appears or changes, not on every timer tick.
+        if let problems, isNewProblem { return problems }
+        if isFirstSuccess { return "Initial sync complete" }
         switch result.downloaded.count {
         case 0: return nil
         case 1: return "Downloaded \(result.downloaded[0])"

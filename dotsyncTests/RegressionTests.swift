@@ -3,8 +3,8 @@ import Testing
 @testable import dotsync
 
 /// Regression tests for bugs listed in docs/BUGS.md.
-@Suite(.tags(.knownBug))
-struct KnownBugTests {
+@Suite(.tags(.regression))
+struct RegressionTests {
 
     @Test("B1: same basename in two folders must not collide in cloud")
     func b1_sameBasenameCollision() async throws {
@@ -105,6 +105,5 @@ struct KnownBugTests {
         #expect(!sb.exists(sb.cloudFile("name")))
     }
 
-    // B13 (duplicate entries / whitespace accepted) lives in SettingsView.addFile(), a SwiftUI
-    // view method with no UI-free entry point, so it is intentionally not tested here.
+    // B13 (duplicate entries, whitespace) is covered by PathValidationTests in SettingsTests.swift.
 }
