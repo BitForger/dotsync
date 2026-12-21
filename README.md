@@ -58,6 +58,10 @@ On each Mac only:
 └── backups/                earlier versions of your files
 ```
 
+### First launch
+
+If a Mac has never synced and there are no DotSync settings in iCloud Drive, DotSync asks whether this is your first Mac with it. Answer **No** if you already use it elsewhere: nothing is written, and syncing starts once the settings download. Answer **Yes** to create the default settings. You can change your answer later with **Set Up as First Mac…** in the menu.
+
 ### What a sync does
 
 Each file's content on this Mac is compared with the copy in iCloud and with what both looked like when this Mac last synced it.
@@ -155,6 +159,25 @@ This project is built with **Swift** and **SwiftUI** using Xcode.
    ```
 2. Open `dotsync.xcodeproj` in Xcode
 3. Select your target Mac and press **⌘R** to build and run
+
+## Testing by Hand
+
+Debug builds can run against pretend home folders and a pretend iCloud Drive, so your real dotfiles and iCloud are never touched:
+
+```sh
+scripts/test-mode.sh          # a pretend Mac called mac-a
+scripts/test-mode.sh mac-b    # a second one sharing the same pretend iCloud
+scripts/test-mode.sh reset    # delete ~/DotSyncTest and start over
+```
+
+Quit DotSync from its menu before switching Macs. The menu says **Test mode** so you can tell it apart from an installed copy. To walk through a conflict:
+
+1. Run `mac-a` and answer **Yes, Set Up This Mac**. Quit.
+2. Run `mac-b`. Its files differ from the copies in iCloud, so each one is listed as a conflict. Resolve one each way.
+3. To see the first-launch wait, run `reset`, then `mac-b`, and answer **No, Wait for iCloud**.
+4. To see iCloud Drive turned off, rename `~/DotSyncTest/icloud` while the app runs, then choose **Sync Now**.
+
+Start at Login is disabled in test mode. Real iCloud behavior, such as downloads and syncing dot-files, can only be checked on two real Macs.
 
 ## License
 

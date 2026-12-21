@@ -12,6 +12,7 @@ nonisolated enum MenuStatus {
     static func lines(for result: SyncResult?, time: String?) -> [String] {
         guard let result, let time else { return ["Not synced yet"] }
         if result.unavailable { return ["iCloud Drive is unavailable"] }
+        if result.needsSetup { return ["Waiting for settings from iCloud"] }
 
         var lines: [String] = []
         if !result.conflicts.isEmpty {

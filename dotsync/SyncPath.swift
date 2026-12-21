@@ -44,6 +44,7 @@ nonisolated enum SyncError: LocalizedError, Equatable {
     case unavailable
     case pending
     case nothingToKeep
+    case outsideTestHome
 
     var errorDescription: String? {
         switch self {
@@ -53,6 +54,7 @@ nonisolated enum SyncError: LocalizedError, Equatable {
         case .unavailable: return "iCloud Drive is unavailable"
         case .pending: return "still downloading from iCloud"
         case .nothingToKeep: return "the version to keep is missing or empty"
+        case .outsideTestHome: return "outside the test home folder"
         }
     }
 }

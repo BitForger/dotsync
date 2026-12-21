@@ -21,13 +21,13 @@ struct SyncConfigTests {
         #expect(loaded.syncIntervalMinutes == 17)
     }
 
-    @Test func writesDefaultConfigWhenAbsent() throws {
+    @Test func readingAnAbsentConfigWritesNothing() throws {
         let sb = try Sandbox()
+        let read = SyncConfig.read(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
+        #expect(read.status == .absent)
+        #expect(read.config.filesToSync == SyncConfig.defaultFiles)
+        #expect(read.config.syncIntervalMinutes == 5)
         #expect(!sb.exists(sb.configURL))
-        let loaded = load(sb)
-        #expect(loaded.filesToSync == SyncConfig.defaultFiles)
-        #expect(loaded.syncIntervalMinutes == 5)
-        #expect(try decode(sb.configURL).filesToSync == SyncConfig.defaultFiles)
     }
 
     @Test func migratesLegacyLocalConfigToCloud() throws {

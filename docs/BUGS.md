@@ -46,6 +46,13 @@ This list came from a code review on 2026-12-20. IDs (B1 to B24) are referenced 
 - Fix: Resolve links for content and write through them. Or skip links explicitly.
 - Status: Fixed. A local link's target is read and written through; symlinks in the cloud folder are refused.
 
+### B25: A new Mac could set itself up before iCloud delivered the settings
+
+- Where: SyncConfig.swift (read), SyncManager.swift (syncAllFiles)
+- What happens: With no settings visible yet, a new Mac wrote the default settings and uploaded its own files.
+- Fix: A Mac that has never synced writes nothing until the settings arrive or the user says it is the first Mac.
+- Status: Fixed in code, untested on real iCloud. One narrower case remains: if the settings arrive before the synced files do, a file can be uploaded while its iCloud copy is still on the way.
+
 ## Functional
 
 ### B7: Download fails when the parent directory is missing

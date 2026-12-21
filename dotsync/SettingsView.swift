@@ -13,6 +13,8 @@ struct SettingsView: View {
     @State private var newFile: String = ""
     @State private var listError: String?
     @State private var confirmingReset = false
+    /// No settings exist yet; editing here would create them behind the setup question.
+    @State private var notSetUp = false
     @State private var loginItem = LoginItemState()
     
     var body: some View {
@@ -41,6 +43,7 @@ struct SettingsView: View {
                             }
                             .buttonStyle(.plain)
                             .help("Remove file")
+                            .disabled(notSetUp)
                         }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
@@ -75,7 +78,14 @@ struct SettingsView: View {
                 Button("Add") {
                     addFile()
                 }
-                .disabled(newFile.isEmpty)
+                .disabled(newFile.isEmpty || notSetUp)
+            }
+            
+            if notSetUp {
+                Text("Set up DotSync from its menu bar icon before changing this list.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             
             if let listError {
@@ -96,6 +106,8 @@ struct SettingsView: View {
                             set: { loginItem = LaunchAgentManager.setEnabled($0) }
                         ))
                         .toggleStyle(.switch)
+                        // The login item is real even in test mode.
+                        .disabled(Locations.current.isTestMode)
                         
                         Spacer()
                         
@@ -135,6 +147,7 @@ struct SettingsView: View {
                 Button("Reset to Defaults") {
                     confirmingReset = true
                 }
+                .disabled(notSetUp)
                 
                 Spacer()
             }
@@ -154,12 +167,18 @@ struct SettingsView: View {
     }
     
     func refresh() {
-        filesToSync = SyncConfig.load().filesToSync
+        let (config, status) = SyncConfig.read()
+        filesToSync = config.filesToSync
+        notSetUp = status == .absent
         loginItem = LaunchAgentManager.state()
     }
     
     func addFile() {
-        var config = SyncConfig.load()
+        // Return in the text field gets here even while Add is disabled.
+        let (stored, status) = SyncConfig.read()
+        notSetUp = status == .absent
+        if notSetUp { return }
+        var config = stored
         switch PathValidation.adding(newFile, to: config.filesToSync) {
         case .success(let files):
             config.filesToSync = files

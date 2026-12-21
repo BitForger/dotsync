@@ -24,6 +24,8 @@ actor SyncManager {
 
     private let cloudURL: URL
     private let homeURL: URL
+    /// In test mode, files outside the pretend home are refused so real ones can't be touched.
+    private let confinedToHome: Bool
     private let configURL: URL
     private let localConfigURL: URL
     private let stateURL: URL
@@ -45,11 +47,16 @@ actor SyncManager {
          homeURL: URL? = nil,
          stateURL: URL? = nil,
          backupsURL: URL? = nil,
+         confinedToHome: Bool? = nil,
          notify: (@Sendable (String) async -> Void)? = nil) {
-        let home = homeURL ?? FileManager.default.homeDirectoryForCurrentUser
+        let locations = Locations.current
+        let home = homeURL ?? locations.home
         let support = home.appendingPathComponent("Library/Application Support/DotSync")
         let cloud = cloudBaseURL
-            ?? home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/DotSync")
+            ?? (homeURL == nil
+                ? locations.cloud
+                : home.appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/DotSync"))
+        self.confinedToHome = confinedToHome ?? locations.isTestMode
 
         self.homeURL = home
         self.cloudURL = cloud
@@ -60,6 +67,22 @@ actor SyncManager {
         self.backupsURL = backupsURL ?? support.appendingPathComponent("backups")
         self.notify = notify ?? { body in
             if notificationsEnabled { await SyncManager.postNotification(body: body) }
+        }
+    }
+
+    // MARK: - Setup
+
+    /// The user says no other Mac has DotSync: writes the default settings, unless some
+    /// have arrived in the meantime. Returns false if they can't be written yet.
+    func setUpAsFirstMac() -> Bool {
+        // A run still in flight saw no settings; the next sync must not join it.
+        defer { running = nil }
+        guard isAvailable else { return false }
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        switch status {
+        case .ok: return true
+        case .absent: return config.save(to: configURL)
+        case .pending, .unreadable: return false
         }
     }
 
@@ -122,18 +145,26 @@ actor SyncManager {
             result.unavailable = true
             return result
         }
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        // A Mac that has never synced writes nothing until there are settings to follow:
+        // they may exist on another Mac and not have reached this one yet.
+        if status == .absent && !FileManager.default.fileExists(atPath: stateURL.path) {
+            result.needsSetup = true
+            return result
+        }
         do {
             try createCloudFolders()
         } catch {
             result.failed.append(.init(path: cloudURL.path, reason: error.localizedDescription))
             return result
         }
-
-        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
         // Without the real file list, syncing could upload files the user removed from it.
         switch status {
         case .ok:
             syncIntervalMinutes = config.syncIntervalMinutes
+        case .absent:
+            // This Mac has synced before, so the settings were removed: start them again.
+            config.save(to: configURL)
         case .pending(let url):
             result.pending.append(url.path)
             return result
@@ -232,6 +263,12 @@ actor SyncManager {
         }
 
         let localTarget = try FileOps.followLinks(file.local)
+        if confinedToHome {
+            for path in [file.local, localTarget] {
+                let inside = path.hasPrefix(homeURL.path + "/") && !path.split(separator: "/").contains("..")
+                if !inside { throw SyncError.outsideTestHome }
+            }
+        }
         for path in [localTarget, cloud] where FileOps.isAwaitingDownload(path) {
             FileOps.requestDownload(path)
             return nil

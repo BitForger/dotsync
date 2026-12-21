@@ -21,18 +21,18 @@ nonisolated struct SyncConfig: Sendable {
     ]
 
     static var configURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs/DotSync/.dotsync/config.json")
+        Locations.current.cloud.appendingPathComponent(".dotsync/config.json")
     }
 
     static var localConfigURL: URL {
-        FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/DotSync/config.json")
+        Locations.current.support.appendingPathComponent("config.json")
     }
 
     /// Whether the returned config is the real one (`ok`) or a stand-in that must not be synced or saved.
     enum Status: Equatable {
         case ok
+        /// There is no config anywhere. It may still be on its way from another Mac.
+        case absent
         case pending(URL)
         case unreadable(URL)
     }
@@ -74,10 +74,15 @@ nonisolated struct SyncConfig: Sendable {
             }
         }
 
-        if let data = try? JSONEncoder().encode(standIn) {
-            write(data, ifDirectoryExistsFor: url)
+        // A config from a version that only stored it on this Mac.
+        if let config = local.config {
+            if let data = try? JSONEncoder().encode(config) {
+                write(data, ifDirectoryExistsFor: url)
+            }
+            return (config, .ok)
         }
-        return (standIn, .ok)
+
+        return (standIn, .absent)
     }
 
     /// Returns false, leaving the disk untouched, if iCloud Drive is off or the existing config

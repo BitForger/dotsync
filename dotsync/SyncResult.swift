@@ -23,12 +23,15 @@ nonisolated struct SyncResult: Sendable, Equatable {
     var failed: [Failure] = []
     /// iCloud Drive is off; nothing was synced.
     var unavailable = false
+    /// This Mac has never synced and found no settings, so it is waiting to be told what to do.
+    var needsSetup = false
 
     var isSuccess: Bool { problemSummary == nil }
 
     /// Text describing what went wrong, or nil if nothing did.
     var problemSummary: String? {
         if unavailable { return "iCloud Drive is unavailable" }
+        if needsSetup { return "Waiting for settings from iCloud. If this is your first Mac, set it up from the menu." }
         var lines: [String] = []
         if !conflicts.isEmpty {
             lines.append("Conflict: " + conflicts.joined(separator: ", "))

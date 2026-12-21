@@ -363,7 +363,9 @@ struct SyncManagerTests {
     @Test func syncCreatesCloudFolderWhenCloudDocsExists() async throws {
         let sb = try Sandbox()
         let cloud = sb.root.appendingPathComponent("DotSync2")
-        let result = await sb.bareManager(cloud: cloud).sync()
+        let manager = sb.bareManager(cloud: cloud)
+        #expect(await manager.setUpAsFirstMac())
+        let result = await manager.sync()
         #expect(!result.unavailable)
         #expect(sb.exists(cloud.appendingPathComponent(".dotsync/config.json")))
     }

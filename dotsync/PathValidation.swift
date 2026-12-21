@@ -26,7 +26,7 @@ nonisolated enum PathValidation {
     /// A file that doesn't exist is accepted: it may arrive from another Mac.
     static func adding(_ input: String,
                        to files: [String],
-                       home: String = NSHomeDirectory()) -> Result<[String], Rejection> {
+                       home: String = Locations.current.home.path) -> Result<[String], Rejection> {
         let path = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if path.isEmpty { return .failure(.empty) }
         if path.split(separator: "/").contains("..") { return .failure(.parentReference) }

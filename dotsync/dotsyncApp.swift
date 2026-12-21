@@ -28,6 +28,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var windowCloseHandler: WindowCloseHandler?
     private var lastResult: SyncResult?
     private var lastSyncDate: Date?
+    private var hasAskedAboutSetup = false
     
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Never touch real files / menu bar / notifications when hosting unit tests.
@@ -36,7 +37,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        if shouldTerminateBecauseAnotherInstanceIsRunning() {
+        // A test-mode copy may run next to the real app.
+        if !Locations.current.isTestMode && shouldTerminateBecauseAnotherInstanceIsRunning() {
             NSApp.terminate(nil)
             return
         }
@@ -72,10 +74,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         
+        if Locations.current.isTestMode {
+            menu.addItem(NSMenuItem(title: "Test mode: \(Locations.current.home.lastPathComponent)", action: nil, keyEquivalent: ""))
+            menu.addItem(NSMenuItem(title: "Open Test Home", action: #selector(openTestHome), keyEquivalent: ""))
+            menu.addItem(NSMenuItem.separator())
+        }
+        
         let time = lastSyncDate?.formatted(date: .abbreviated, time: .shortened)
         for line in MenuStatus.lines(for: lastResult, time: time) {
             // No action, so the item is shown disabled.
             menu.addItem(NSMenuItem(title: line, action: nil, keyEquivalent: ""))
+        }
+        if lastResult?.needsSetup == true {
+            menu.addItem(NSMenuItem(title: "Set Up as First Mac\u{2026}", action: #selector(askAboutSetup), keyEquivalent: ""))
         }
         for path in lastResult?.conflicts ?? [] {
             let item = NSMenuItem(title: "Conflict: \(path)", action: nil, keyEquivalent: "")
@@ -126,7 +137,41 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             lastSyncDate = await syncManager.lastSyncDate
             updateStatusIcon()
             scheduleSync(everyMinutes: await syncManager.syncIntervalMinutes)
+            // Once per launch; after that the menu item is there.
+            if lastResult?.needsSetup == true && !hasAskedAboutSetup {
+                hasAskedAboutSetup = true
+                askAboutSetup()
+            }
         }
+    }
+    
+    @objc func askAboutSetup() {
+        let alert = NSAlert()
+        alert.messageText = "Is this your first Mac with DotSync?"
+        alert.informativeText = "No DotSync settings were found in iCloud Drive. If you already use DotSync on another Mac, "
+            + "they may not have downloaded yet, and DotSync will wait for them without changing anything."
+        // The first button is the default, so Return picks the one that writes nothing.
+        alert.addButton(withTitle: "No, Wait for iCloud")
+        alert.addButton(withTitle: "Yes, Set Up This Mac")
+        
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertSecondButtonReturn else { return }
+        
+        Task {
+            if await !syncManager.setUpAsFirstMac() {
+                let failure = NSAlert()
+                failure.alertStyle = .warning
+                failure.messageText = "Couldn\u{2019}t set up DotSync"
+                failure.informativeText = "Check that iCloud Drive is turned on and has finished downloading, then try again."
+                NSApp.activate(ignoringOtherApps: true)
+                failure.runModal()
+            }
+            runSync()
+        }
+    }
+    
+    @objc func openTestHome() {
+        NSWorkspace.shared.open(Locations.current.home)
     }
     
     @objc func didWake() {
@@ -147,7 +192,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         alert.informativeText = (keepingLocal
             ? "It replaces the version in iCloud, which your other Macs sync from."
             : "It replaces the file on this Mac.")
-            + " The other version is backed up in ~/Library/Application Support/DotSync/backups on this Mac."
+            + " The other version is backed up in \(backupsFolderDescription) on this Mac."
         alert.addButton(withTitle: keepingLocal ? "Keep This Mac\u{2019}s Version" : "Use iCloud Version")
         alert.addButton(withTitle: "Cancel")
         
@@ -167,6 +212,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             runSync()
         }
+    }
+    
+    private var backupsFolderDescription: String {
+        Locations.current.isTestMode
+            ? Locations.current.support.appendingPathComponent("backups").path
+            : "~/Library/Application Support/DotSync/backups"
     }
     
     @objc func openSettings() {
