@@ -162,7 +162,7 @@ This list came from a code review on 2026-12-20. IDs (B1 to B24) are referenced 
 - Where: Export Options.plist
 - What happens: The teamID H3YE679B58 does not match DEVELOPMENT_TEAM MPPPZ6U5V9 in the project. compileBitcode is obsolete. The header contains ___ORGANIZATIONNAME___.
 - Fix: Use one team ID in both places. Remove compileBitcode. Fill in the organization name.
-- Status: Partly fixed. `compileBitcode` and the `___ORGANIZATIONNAME___` header are gone. The team ID in Export Options.plist (H3YE679B58) still differs from the project's (MPPPZ6U5V9); the owner has to say which is right.
+- Status: Fixed. Export Options.plist now uses MPPPZ6U5V9, the same team as the project. Signing a release still needs a Developer ID Application certificate for that team, which was not on the Mac used for this work.
 
 ### B24: CI workflow does not run or build reliably
 
