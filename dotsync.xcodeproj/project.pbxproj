@@ -11,11 +11,27 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		84C2F9022F60000000DD9401 /* dotsyncTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = dotsyncTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		84C2F7D42F52160900DD941F /* dotsync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = dotsync.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		84C2F8102F55FBF800DD941F /* Export Options.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Export Options.plist"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
+/* Begin PBXContainerItemProxy section */
+		84C2F9072F60000000DD9401 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 84C2F7CC2F52160900DD941F /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 84C2F7D32F52160900DD941F;
+			remoteInfo = dotsync;
+		};
+/* End PBXContainerItemProxy section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		84C2F9032F60000000DD9401 /* dotsyncTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = dotsyncTests;
+			sourceTree = "<group>";
+		};
 		84C2F7D62F52160900DD941F /* dotsync */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = dotsync;
@@ -24,6 +40,13 @@
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		84C2F9052F60000000DD9401 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		84C2F7D12F52160900DD941F /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -39,6 +62,7 @@
 			children = (
 				84C2F8102F55FBF800DD941F /* Export Options.plist */,
 				84C2F7D62F52160900DD941F /* dotsync */,
+				84C2F9032F60000000DD9401 /* dotsyncTests */,
 				84C2F7D52F52160900DD941F /* Products */,
 			);
 			sourceTree = "<group>";
@@ -47,6 +71,7 @@
 			isa = PBXGroup;
 			children = (
 				84C2F7D42F52160900DD941F /* dotsync.app */,
+				84C2F9022F60000000DD9401 /* dotsyncTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -76,6 +101,29 @@
 			productReference = 84C2F7D42F52160900DD941F /* dotsync.app */;
 			productType = "com.apple.product-type.application";
 		};
+		84C2F9012F60000000DD9401 /* dotsyncTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 84C2F9092F60000000DD9401 /* Build configuration list for PBXNativeTarget "dotsyncTests" */;
+			buildPhases = (
+				84C2F9042F60000000DD9401 /* Sources */,
+				84C2F9052F60000000DD9401 /* Frameworks */,
+				84C2F9062F60000000DD9401 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				84C2F9082F60000000DD9401 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				84C2F9032F60000000DD9401 /* dotsyncTests */,
+			);
+			name = dotsyncTests;
+			packageProductDependencies = (
+			);
+			productName = dotsyncTests;
+			productReference = 84C2F9022F60000000DD9401 /* dotsyncTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -88,6 +136,10 @@
 				TargetAttributes = {
 					84C2F7D32F52160900DD941F = {
 						CreatedOnToolsVersion = 26.3;
+					};
+					84C2F9012F60000000DD9401 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = 84C2F7D32F52160900DD941F;
 					};
 				};
 			};
@@ -106,11 +158,19 @@
 			projectRoot = "";
 			targets = (
 				84C2F7D32F52160900DD941F /* dotsync */,
+				84C2F9012F60000000DD9401 /* dotsyncTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		84C2F9062F60000000DD9401 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		84C2F7D22F52160900DD941F /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -121,7 +181,22 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		84C2F9082F60000000DD9401 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 84C2F7D32F52160900DD941F /* dotsync */;
+			targetProxy = 84C2F9072F60000000DD9401 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin PBXSourcesBuildPhase section */
+		84C2F9042F60000000DD9401 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		84C2F7D02F52160900DD941F /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -326,6 +401,40 @@
 			};
 			name = Release;
 		};
+		84C2F90A2F60000000DD9401 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MPPPZ6U5V9;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsyncTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dotsync.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dotsync";
+			};
+			name = Debug;
+		};
+		84C2F90B2F60000000DD9401 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = MPPPZ6U5V9;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsyncTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/dotsync.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/dotsync";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -343,6 +452,15 @@
 			buildConfigurations = (
 				84C2F7E02F52160A00DD941F /* Debug */,
 				84C2F7E12F52160A00DD941F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		84C2F9092F60000000DD9401 /* Build configuration list for PBXNativeTarget "dotsyncTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				84C2F90A2F60000000DD9401 /* Debug */,
+				84C2F90B2F60000000DD9401 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

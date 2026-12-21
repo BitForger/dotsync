@@ -41,28 +41,32 @@ struct SyncConfig: Sendable {
         return appFolder.appendingPathComponent("config.json")
     }
     
-    nonisolated static func load() -> SyncConfig {
+    /// Loads the config. `configURL`/`localConfigURL` default to the real iCloud / Application Support
+    /// locations; tests inject temp URLs.
+    nonisolated static func load(configURL: URL? = nil, localConfigURL: URL? = nil) -> SyncConfig {
+        let configURL = configURL ?? SyncConfig.configURL
         if let data = try? Data(contentsOf: configURL),
            let config = try? JSONDecoder().decode(SyncConfig.self, from: data) {
             return config
         }
         
+        let localConfigURL = localConfigURL ?? SyncConfig.localConfigURL
         if let data = try? Data(contentsOf: localConfigURL),
            let config = try? JSONDecoder().decode(SyncConfig.self, from: data) {
             // Migrate local config to iCloud
-            config.save()
+            config.save(to: configURL)
             return config
         }
         
         // Create default config
         let defaultConfig = SyncConfig(filesToSync: self.defaultFiles, syncIntervalMinutes: 5)
-        defaultConfig.save()
+        defaultConfig.save(to: configURL)
         return defaultConfig
     }
     
-    nonisolated func save() {
+    nonisolated func save(to url: URL? = nil) {
         if let data = try? JSONEncoder().encode(self) {
-            try? data.write(to: SyncConfig.configURL)
+            try? data.write(to: url ?? SyncConfig.configURL)
         }
     }
 }

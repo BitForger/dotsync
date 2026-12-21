@@ -28,6 +28,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var windowCloseHandler: WindowCloseHandler?
     
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Never touch real files / menu bar / notifications when hosting unit tests.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || ProcessInfo.processInfo.environment["XCTestBundlePath"] != nil {
+            return
+        }
+
         if shouldTerminateBecauseAnotherInstanceIsRunning() {
             NSApp.terminate(nil)
             return

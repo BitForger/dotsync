@@ -14,12 +14,18 @@ actor SyncManager {
     
     private var config: SyncConfig
     private var hasCompletedFirstSync = false
+    private let configURL: URL?
+    private let localConfigURL: URL?
+    private let notificationsEnabled: Bool
     
-    init() {
-        self.config = SyncConfig.load()
+    /// All parameters default to the real locations; tests inject temp directories.
+    init(cloudBaseURL: URL? = nil, configURL: URL? = nil, localConfigURL: URL? = nil, notificationsEnabled: Bool = true) {
+        self.configURL = configURL
+        self.localConfigURL = localConfigURL
+        self.notificationsEnabled = notificationsEnabled
+        self.config = SyncConfig.load(configURL: configURL, localConfigURL: localConfigURL)
         
-        let home = fileManager.homeDirectoryForCurrentUser
-        let iCloudDrive = home
+        let iCloudDrive = cloudBaseURL ?? fileManager.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs")
             .appendingPathComponent("DotSync")
         
@@ -30,11 +36,13 @@ actor SyncManager {
         }
     }
     
-    func sync() async {
-        self.config = SyncConfig.load()
+    /// Returns the names of files downloaded during this sync.
+    @discardableResult
+    func sync() async -> [String] {
+        self.config = SyncConfig.load(configURL: configURL, localConfigURL: localConfigURL)
         guard let cloudURL = iCloudContainerURL else {
             print("iCloud not available")
-            return
+            return []
         }
         
         var downloadedFiles: [String] = []
@@ -61,6 +69,7 @@ actor SyncManager {
                 : "Downloaded \(downloadedFiles.count) files"
             await postNotification(body: body)
         }
+        return downloadedFiles
     }
     
     private func syncFile(localURL: URL, cloudURL: URL) async -> Bool {
@@ -145,6 +154,7 @@ actor SyncManager {
     }
     
     private func postNotification(body: String) async {
+        guard notificationsEnabled else { return }
         let content = UNMutableNotificationContent()
         content.title = "DotSync"
         content.body = body
