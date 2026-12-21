@@ -49,8 +49,10 @@ When a sync runs, each configured file is compared between your local machine an
 
 ## Requirements
 
-- macOS 13 (Ventura) or later
+- macOS 14 (Sonoma) or later
 - iCloud Drive enabled
+
+App Sandbox is turned off on purpose, so DotSync can read and write files such as `~/.ssh/config`.
 
 ## Installation
 

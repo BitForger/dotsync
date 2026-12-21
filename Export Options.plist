@@ -5,12 +5,9 @@
    dotsync
 
    Created by Noah on 3/2/26.
-   Copyright (c) 2026 ___ORGANIZATIONNAME___. All rights reserved.
 -->
 <plist version="1.0">
 <dict>
-    <key>compileBitcode</key>
-    <false/>
     <key>method</key>
     <string>developer-id</string>
     <key>signingStyle</key>
