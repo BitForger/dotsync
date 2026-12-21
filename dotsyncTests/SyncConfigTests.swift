@@ -4,11 +4,19 @@ import Testing
 
 struct SyncConfigTests {
 
+    private func load(_ sb: Sandbox) -> SyncConfig {
+        SyncConfig.load(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
+    }
+
+    private func decode(_ url: URL) throws -> SyncConfig {
+        try JSONDecoder().decode(SyncConfig.self, from: Data(contentsOf: url))
+    }
+
     @Test func roundTrip() throws {
         let sb = try Sandbox()
         let cfg = SyncConfig(filesToSync: ["/a/b", "/c/d"], syncIntervalMinutes: 17)
-        cfg.save(to: sb.configURL)
-        let loaded = SyncConfig.load(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
+        #expect(cfg.save(to: sb.configURL))
+        let loaded = load(sb)
         #expect(loaded.filesToSync == ["/a/b", "/c/d"])
         #expect(loaded.syncIntervalMinutes == 17)
     }
@@ -16,31 +24,69 @@ struct SyncConfigTests {
     @Test func writesDefaultConfigWhenAbsent() throws {
         let sb = try Sandbox()
         #expect(!sb.exists(sb.configURL))
-        let loaded = SyncConfig.load(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
+        let loaded = load(sb)
         #expect(loaded.filesToSync == SyncConfig.defaultFiles)
         #expect(loaded.syncIntervalMinutes == 5)
-        #expect(sb.exists(sb.configURL))
-        let reread = try JSONDecoder().decode(SyncConfig.self, from: Data(contentsOf: sb.configURL))
-        #expect(reread.filesToSync == SyncConfig.defaultFiles)
+        #expect(try decode(sb.configURL).filesToSync == SyncConfig.defaultFiles)
     }
 
     @Test func migratesLegacyLocalConfigToCloud() throws {
         let sb = try Sandbox()
         SyncConfig(filesToSync: ["/legacy"], syncIntervalMinutes: 9).save(to: sb.localConfigURL)
         #expect(!sb.exists(sb.configURL))
-        let loaded = SyncConfig.load(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
-        #expect(loaded.filesToSync == ["/legacy"])
-        let migrated = try JSONDecoder().decode(SyncConfig.self, from: Data(contentsOf: sb.configURL))
+        #expect(load(sb).filesToSync == ["/legacy"])
+        let migrated = try decode(sb.configURL)
         #expect(migrated.filesToSync == ["/legacy"])
         #expect(migrated.syncIntervalMinutes == 9)
     }
 
+    @Test func migratesFlatCloudConfigByCopying() throws {
+        let sb = try Sandbox()
+        SyncConfig(filesToSync: ["/flat"], syncIntervalMinutes: 3).save(to: sb.legacyFile("config.json"))
+        SyncConfig(filesToSync: ["/legacy-local"], syncIntervalMinutes: 9).save(to: sb.localConfigURL)
+        #expect(load(sb).filesToSync == ["/flat"])
+        #expect(try decode(sb.configURL).filesToSync == ["/flat"])
+        #expect(try decode(sb.legacyFile("config.json")).filesToSync == ["/flat"])
+    }
+
     @Test func cloudConfigWinsOverLegacy() throws {
         let sb = try Sandbox()
-        SyncConfig(filesToSync: ["/legacy"], syncIntervalMinutes: 9).save(to: sb.localConfigURL)
+        SyncConfig(filesToSync: ["/flat"], syncIntervalMinutes: 9).save(to: sb.legacyFile("config.json"))
+        SyncConfig(filesToSync: ["/local"], syncIntervalMinutes: 9).save(to: sb.localConfigURL)
         SyncConfig(filesToSync: ["/cloud"], syncIntervalMinutes: 1).save(to: sb.configURL)
-        let loaded = SyncConfig.load(configURL: sb.configURL, localConfigURL: sb.localConfigURL)
-        #expect(loaded.filesToSync == ["/cloud"])
+        #expect(load(sb).filesToSync == ["/cloud"])
+    }
+
+    @Test func saveRefusesToOverwriteUndecodableConfig() throws {
+        let sb = try Sandbox()
+        try sb.write(sb.configURL, "{ partial")
+        #expect(!SyncConfig(filesToSync: ["/a"], syncIntervalMinutes: 1).save(to: sb.configURL))
+        #expect(sb.read(sb.configURL) == "{ partial")
+    }
+
+    @Test(arguments: [".dotsync/.config.json.icloud", ".config.json.icloud"])
+    func undownloadedConfigIsNeitherReplacedNorShadowed(placeholder: String) throws {
+        let sb = try Sandbox()
+        try sb.write(sb.cloud.appendingPathComponent(placeholder), "placeholder")
+        #expect(load(sb).filesToSync == SyncConfig.defaultFiles)
+        #expect(!sb.exists(sb.configURL))
+        #expect(!SyncConfig(filesToSync: ["/a"], syncIntervalMinutes: 1).save(to: sb.configURL))
+        #expect(!sb.exists(sb.configURL))
+    }
+
+    @Test func loadCreatesNoDirectories() throws {
+        let sb = try Sandbox()
+        let url = sb.root.appendingPathComponent("docs/DotSync/.dotsync/config.json")
+        let loaded = SyncConfig.load(configURL: url, localConfigURL: sb.localConfigURL)
+        #expect(loaded.filesToSync == SyncConfig.defaultFiles)
+        #expect(!sb.exists(sb.root.appendingPathComponent("docs")))
+    }
+
+    @Test func saveDoesNotCreateCloudDocs() throws {
+        let sb = try Sandbox()
+        let url = sb.root.appendingPathComponent("CloudDocs/DotSync/.dotsync/config.json")
+        #expect(!SyncConfig(filesToSync: ["/a"], syncIntervalMinutes: 1).save(to: url))
+        #expect(!sb.exists(sb.root.appendingPathComponent("CloudDocs")))
     }
 
     @MainActor
