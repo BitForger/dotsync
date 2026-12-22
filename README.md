@@ -18,7 +18,7 @@ DotSync runs quietly in your menu bar and keeps your dotfiles and config files i
 - **Manual sync**: **Sync Now** tells you what happened
 - **Change detection by content**: modification dates are ignored
 - **Conflicts are yours to decide**: if both sides changed, neither is touched until you pick one
-- **Backups**: a copy is kept before DotSync replaces a file's content
+- **Backups**: a copy is kept before DotSync replaces a file's content, and you can compare and restore them from the menu
 - **Status at a glance**: the menu shows the last sync or what went wrong, and the icon changes when something needs you
 - **Start at login**: optional
 - **Updates itself**: checks for new versions daily, and installs one when you say so
@@ -102,7 +102,11 @@ Before a sync or a conflict choice replaces different, non-empty content, the ol
 ~/Library/Application Support/DotSync/backups/<path relative to home>/<UTC time>-<n>-local|cloud
 ```
 
-`local` means it was this Mac's file, `cloud` means it was the iCloud copy. The last 20 versions of each file are kept. To restore one, copy it back over your file. Backups cover only what DotSync replaces, not your own edits, and they are not synced.
+`local` means it was this Mac's file, `cloud` means it was the iCloud copy. The last 20 versions of each file are kept. Backups are per Mac and are not synced. They are made only when DotSync replaces content, so they are not a full history: your own edits are not saved unless a sync or a conflict choice overwrites them.
+
+To restore one, choose **Restore a Backup…** in the menu. It works without iCloud. The window lists the files that have backups, newest first, each marked **From this Mac** or **From iCloud**; a file that is no longer in your list is marked **Not synced**. Select a backup to see it next to the file as it is now, then click **Restore This Version**. There is no confirmation: you can see what changes, and the content being replaced is backed up first, so you can undo a restore by restoring that new backup. The window stays open afterwards.
+
+If the file or the backup changes while the window is open, nothing is restored, the window updates and you decide again. A restored file that is on your list is uploaded by the next sync. If iCloud also changed since the last sync, it shows up as a conflict instead.
 
 ### Things to know
 
@@ -149,6 +153,7 @@ Click the DotSync icon in the menu bar. A dot in its corner means something need
 | **Sync Now** | Sync immediately and report the result in a notification |
 | **Open Settings…** | Manage files and preferences |
 | **Open iCloud Folder** | Open the DotSync folder in iCloud Drive in Finder |
+| **Restore a Backup…** | Browse the backups on this Mac, compare one with the current file and restore it |
 | **Check for Updates…** | Look for a new version now; reads **Update Available: *version*…** when one was found |
 | **Quit** | Quit the app |
 
