@@ -24,13 +24,27 @@ nonisolated enum MenuStatus {
         return lines.isEmpty ? ["Last synced \(time)"] : lines
     }
 
-    /// Whether the user has to do something. A pending download resolves itself.
-    static func needsAttention(_ result: SyncResult?) -> Bool {
-        result.map { !$0.isSuccess } ?? false
+    /// A pending download resolves itself, so it doesn't change the icon.
+    static func icon(for result: SyncResult?) -> MenuBarIcon {
+        guard let result else { return .ready }
+        if result.unavailable { return .offline }
+        return result.isSuccess ? .ready : .attention
     }
+}
 
-    static func symbolName(needsAttention: Bool) -> String {
-        needsAttention ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath.circle"
+/// Raw values are image names in the asset catalog, written by branding/generate.swift.
+nonisolated enum MenuBarIcon: String, CaseIterable {
+    case ready = "MenuBarReady"
+    /// The user has to do something.
+    case attention = "MenuBarAttention"
+    case offline = "MenuBarOffline"
+
+    var accessibilityDescription: String {
+        switch self {
+        case .ready: "DotSync"
+        case .attention: "DotSync needs attention"
+        case .offline: "DotSync: iCloud Drive is unavailable"
+        }
     }
 }
 

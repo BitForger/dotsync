@@ -1,4 +1,9 @@
-# DotSync
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="branding/logo-dark.svg">
+    <img src="branding/logo-light.svg" alt="DotSync" width="420">
+  </picture>
+</h1>
 
 A lightweight macOS menu bar app that automatically syncs your config files between your Macs using iCloud Drive — no manual effort required.
 
@@ -80,7 +85,7 @@ An empty file never replaces one with content.
 
 ### Resolving conflicts
 
-A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon turns into a warning triangle and the menu lists each conflicted file with two choices:
+A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon gets a dot in its corner and the menu lists each conflicted file with two choices:
 
 - **Keep this Mac's version**: replaces the iCloud copy. Your other Macs then receive it, or report a conflict if they have changes of their own.
 - **Use iCloud version**: replaces the file on this Mac.
@@ -128,7 +133,7 @@ App Sandbox is turned off on purpose, so DotSync can read and write files such a
 
 ## Usage
 
-Click the DotSync icon in the menu bar. The top of the menu shows when the last sync ran, or what is wrong (iCloud Drive unavailable, failed files and why, files waiting to download, conflicts).
+Click the DotSync icon in the menu bar. A dot in its corner means something needs you; a dimmed icon means iCloud Drive is unavailable. The top of the menu shows when the last sync ran, or what is wrong (iCloud Drive unavailable, failed files and why, files waiting to download, conflicts).
 
 | Menu Item | Description |
 |-----------|-------------|

@@ -110,10 +110,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     
     private func updateStatusIcon() {
-        let attention = MenuStatus.needsAttention(lastResult)
-        statusItem.button?.image = NSImage(
-            systemSymbolName: MenuStatus.symbolName(needsAttention: attention),
-            accessibilityDescription: attention ? "DotSync needs attention" : "DotSync")
+        let icon = MenuStatus.icon(for: lastResult)
+        let image = NSImage(named: icon.rawValue)
+        image?.accessibilityDescription = icon.accessibilityDescription
+        statusItem.button?.image = image
     }
     
     /// Arms the periodic sync, leaving a timer that already has this interval alone.

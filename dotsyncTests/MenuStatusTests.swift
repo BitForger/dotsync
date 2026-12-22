@@ -10,19 +10,19 @@ struct MenuStatusTests {
 
     @Test func beforeTheFirstRun() {
         #expect(MenuStatus.lines(for: nil, time: nil) == ["Not synced yet"])
-        #expect(!MenuStatus.needsAttention(nil))
+        #expect(MenuStatus.icon(for: nil) == .ready)
     }
 
     @Test func successShowsTheTime() {
         let result = SyncResult(uploaded: ["~/a"], skipped: ["~/b"])
         #expect(lines(result) == ["Last synced 3:42 PM"])
-        #expect(!MenuStatus.needsAttention(result))
+        #expect(MenuStatus.icon(for: result) == .ready)
     }
 
     @Test func unavailableICloud() {
         let result = SyncResult(unavailable: true)
         #expect(lines(result) == ["iCloud Drive is unavailable"])
-        #expect(MenuStatus.needsAttention(result))
+        #expect(MenuStatus.icon(for: result) == .offline)
     }
 
     @Test func listsEveryProblem() {
@@ -32,21 +32,38 @@ struct MenuStatusTests {
                                   "Failed: ~/b (is a directory)",
                                   "Waiting for download: ~/c"])
         #expect(lines(SyncResult(conflicts: ["~/a", "~/b"])) == ["2 conflicts: choose versions below"])
-        #expect(MenuStatus.needsAttention(result))
+        #expect(MenuStatus.icon(for: result) == .attention)
     }
 
     @Test func aPendingDownloadNeedsNoAttention() {
         let result = SyncResult(pending: ["~/c"])
         #expect(lines(result) == ["Waiting for download: ~/c"])
-        #expect(!MenuStatus.needsAttention(result))
+        #expect(MenuStatus.icon(for: result) == .ready)
     }
 
-    @Test func bothIconsExist() {
-        for attention in [false, true] {
-            let name = MenuStatus.symbolName(needsAttention: attention)
-            #expect(NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil)
+    @Test func aMacWaitingForSetupNeedsAttention() {
+        #expect(MenuStatus.icon(for: SyncResult(needsSetup: true)) == .attention)
+    }
+
+    @Test(arguments: MenuBarIcon.allCases)
+    func everyIconIsATemplateImage(icon: MenuBarIcon) throws {
+        let image = try #require(NSImage(named: icon.rawValue))
+        #expect(image.isTemplate)
+        #expect(image.size == NSSize(width: 18, height: 18))
+    }
+
+    @Test func onlyTheOfflineIconIsDimmed() throws {
+        for icon in MenuBarIcon.allCases {
+            let image = try #require(NSImage(named: icon.rawValue))
+            let bitmap = try #require(image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+            var strongest: CGFloat = 0
+            for x in 0..<bitmap.pixelsWide {
+                for y in 0..<bitmap.pixelsHigh {
+                    strongest = max(strongest, bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0)
+                }
+            }
+            #expect((strongest < 0.5) == (icon == .offline))
         }
-        #expect(MenuStatus.symbolName(needsAttention: true) != MenuStatus.symbolName(needsAttention: false))
     }
 
     @Test func reportSaysCompletedOnlyWhenEverythingWasHandled() {

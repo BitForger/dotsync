@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="DotSync">
+  <defs><linearGradient id="bottom" gradientUnits="userSpaceOnUse" x1="677" y1="587" x2="347" y2="737"><stop offset="0.1" stop-color="#0B4FA3"/><stop offset="0.5" stop-color="#1F86E0"/><stop offset="1" stop-color="#3FB0FA"/></linearGradient></defs>
+  <path fill="url(#bottom)" d="M757.11 550.59C777.22 594.83 757.66 647 713.41 667.11L383.41 817.11C339.17 837.22 287 817.66 266.89 773.41C246.78 729.17 266.34 677 310.59 656.89L640.59 506.89C684.83 486.78 737 506.34 757.11 550.59Z"/>
+</svg>
