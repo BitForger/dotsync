@@ -118,4 +118,5 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/release"
           gh release create "$GITHUB_REF_NAME" "DotSync-$VERSION.zip" appcast.xml \
+            --repo "$GITHUB_REPOSITORY" \
             --title "DotSync $VERSION" --notes-file "DotSync-$VERSION.md"
