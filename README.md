@@ -132,6 +132,16 @@ App Sandbox is turned off on purpose, so DotSync can read and write files such a
 
 ## Installation
 
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask bitforger/tap/dotsync
+```
+
+If you already copied DotSync into `/Applications` by hand, add `--adopt` so Homebrew takes over that copy.
+
+Or install it yourself:
+
 1. Download `DotSync-<version>.zip` from the latest release on the [Releases](../../releases) page and unzip it
 2. Move `dotsync.app` to your `/Applications` folder
 3. Launch the app — it will appear in your menu bar
@@ -184,9 +194,10 @@ Debug builds never check for updates.
 
 ## Releasing
 
-Set `MARKETING_VERSION` in the Xcode project, merge, then push a tag such as `v27.2`. The [release workflow](.github/workflows/release.yml) signs, notarizes and publishes the app together with `appcast.xml`, the feed installed copies read. It needs these repository secrets: `DEVELOPER_ID_CERT_P12`, `DEVELOPER_ID_CERT_PASSWORD`, `APPLE_TEAM_ID`, `NOTARY_APPLE_ID`, `NOTARY_APP_PASSWORD` and `SPARKLE_PRIVATE_KEY`.
+Set `MARKETING_VERSION` in the Xcode project, merge, then push a tag such as `v27.2`. The [release workflow](.github/workflows/release.yml) signs, notarizes and publishes the app together with `appcast.xml`, the feed installed copies read. It needs these repository secrets: `DEVELOPER_ID_CERT_P12`, `DEVELOPER_ID_CERT_PASSWORD`, `APPLE_TEAM_ID`, `NOTARY_APPLE_ID`, `NOTARY_APP_PASSWORD`, `SPARKLE_PRIVATE_KEY` and `HOMEBREW_TAP_TOKEN`.
 
 - **`SPARKLE_PRIVATE_KEY`** is the private half of `SUPublicEDKey` in `Info.plist`, made with Sparkle's `generate_keys`. Keep a backup. Don't replace it and the Developer ID certificate in the same release, or installed copies will refuse the update.
+- **`HOMEBREW_TAP_TOKEN`** is a fine-grained token with Contents read and write on [homebrew-tap](https://github.com/BitForger/homebrew-tap) only. After publishing, the workflow writes the new version and checksum to the cask there. If the token is missing or expired, that job fails but the release is already out: fix the secret and re-run the failed job.
 - **The feed address** in `Info.plist` is built into every installed copy, so it must keep working if the repository is ever renamed.
 - **Every release must be marked as the latest** on GitHub and include `appcast.xml`, or update checks fail.
 
