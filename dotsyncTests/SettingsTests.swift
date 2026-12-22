@@ -65,6 +65,31 @@ struct PathValidationTests {
         #expect(add("~//./x", to: ["~/x"], home: sb.local) == .failure(.duplicate))
     }
 
+    @Test func pickedFilesAreAbbreviatedOnlyInsideHome() throws {
+        let sb = try Sandbox()
+        let home = sb.local.path
+        let result = PathValidation.addingPicked([home + "/.ssh/config", home + "-other/x", "/etc/hosts"],
+                                                 to: ["~/.zshrc"], home: home)
+        #expect(result.files == ["~/.zshrc", "~/.ssh/config", home + "-other/x", "/etc/hosts"])
+        #expect(result.rejected.isEmpty)
+    }
+
+    @Test func pickedFilesKeepTheirExactNames() throws {
+        let sb = try Sandbox()
+        let result = PathValidation.addingPicked([sb.localFile("notes ").path], to: [], home: sb.local.path)
+        #expect(result.files == ["~/notes "])
+    }
+
+    @Test func rejectedPicksDoNotStopTheOthers() throws {
+        let sb = try Sandbox()
+        try FileManager.default.createDirectory(at: sb.localFile("dir"), withIntermediateDirectories: true)
+        let picked = ["a", "dir", "b", "c"].map { sb.localFile($0).path }
+        let result = PathValidation.addingPicked(picked, to: [sb.localFile("a").path], home: sb.local.path)
+        #expect(result.files == [sb.localFile("a").path, "~/b", "~/c"])
+        #expect(result.rejected.map(\.path) == ["~/a", "~/dir"])
+        #expect(result.rejected.map(\.reason) == [.duplicate, .directory])
+    }
+
     @Test func removeOnlyDropsThatEntry() {
         // The list passed in is the freshly loaded one, so entries synced from elsewhere survive.
         #expect(PathValidation.removing("/b", from: ["/a", "/b", "/synced", "/b"]) == ["/a", "/synced"])

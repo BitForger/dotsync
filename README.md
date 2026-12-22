@@ -149,7 +149,7 @@ Automatic syncs notify you only when a new problem appears, when files are downl
 
 In the Settings window you can:
 
-- **Add files** — type a file path (e.g. `~/.bashrc`) and click **Add**
+- **Add files** — click **Choose Files…** to pick one or more files (hidden files are shown), drag files from Finder onto the list, or type a path (e.g. `~/.bashrc`) and click **Add**
 - **Remove files** — click the trash icon next to any file to stop syncing it
 - **Reset to Defaults** — restore the default list of files (asks first)
 - **Start at Login** — start DotSync automatically when you log in
