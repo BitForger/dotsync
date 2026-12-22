@@ -143,6 +143,7 @@ struct LoginItemTests {
         let state = LaunchAgentManager.setEnabled(true, service: item)
         #expect(!state.isEnabled)
         #expect(state.errorMessage?.contains("nope") == true)
+        #expect(state.errorMessage?.contains("remove it there") == true)
     }
 
     @Test func failedUnregisterStaysOnAndReportsError() {
@@ -150,6 +151,7 @@ struct LoginItemTests {
         let state = LaunchAgentManager.setEnabled(false, service: item)
         #expect(state.isEnabled)
         #expect(state.errorMessage?.contains("nope") == true)
+        #expect(state.errorMessage?.contains("remove it there") == false)
     }
 
     @Test func approvalNeededIsNotShownAsEnabled() {

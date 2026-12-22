@@ -51,6 +51,11 @@ struct LaunchAgentManager {
             let action = enabled ? "enable" : "disable"
             result.errorMessage = "Couldn't \(action) start at login."
                 + (failure.map { " \($0.localizedDescription)" } ?? "")
+            if enabled {
+                // macOS reports a leftover entry from an older copy only as "Operation not permitted".
+                result.errorMessage! += " If DotSync is already listed in Login Items settings,"
+                    + " remove it there and try again."
+            }
         }
         return result
     }
