@@ -13,8 +13,33 @@ nonisolated enum SyncSide: String, Sendable {
     case local, cloud
 }
 
+/// `<yyyyMMdd-HHmmss.SSS in UTC>-<3 digit sequence>-<local|cloud>`; sorts oldest first.
+nonisolated enum BackupName {
+    private static var pattern: Regex<(Substring, Substring, Substring)> {
+        #/([0-9]{8}-[0-9]{6}\.[0-9]{3})-[0-9]{3}-(local|cloud)/#
+    }
+
+    static func formatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyyMMdd-HHmmss.SSS"
+        return formatter
+    }
+
+    /// nil unless `name` is exactly a backup name.
+    static func parse(_ name: String, using formatter: DateFormatter = formatter()) -> Backup? {
+        guard let match = name.wholeMatch(of: pattern),
+              let date = formatter.date(from: String(match.1)),
+              let side = SyncSide(rawValue: String(match.2)) else { return nil }
+        return Backup(name: name, date: date, side: side)
+    }
+}
+
 actor SyncManager {
     static let backupsKeptPerFile = 20
+    /// Stands in for a state hash after a restore: equal to no content, so differing sides conflict.
+    private static let restoredMarker = "restored"
 
     var iCloudContainerURL: URL?
     private(set) var lastResult: SyncResult?
@@ -149,7 +174,8 @@ actor SyncManager {
             kept = try contents(winner)
         }
         guard let data = kept, !data.isEmpty else { throw SyncError.nothingToKeep }
-        try copy(data, from: winner, to: side == .local ? .cloud : .local, of: file, pair)
+        let target: SyncSide = side == .local ? .cloud : .local
+        try copy(data, from: winner, to: target, at: target == .local ? pair.localTarget : pair.cloud, of: file)
 
         state[file.relative] = hash(data)
         try saveState(state)
@@ -166,6 +192,89 @@ actor SyncManager {
                                allowCloudSymlink: allowCloudSymlink)
         guard let pair else { throw SyncError.pending }
         return (file, state, pair)
+    }
+
+    // MARK: - Restoring backups
+
+    /// Every file with backups on this Mac, sorted by path. Works without iCloud, creates nothing.
+    func backedUpFiles() throws -> [BackedUpFile] {
+        guard FileOps.isDirectory(backupsURL.path) else { return [] }
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        let synced = status == .ok
+            ? Set(config.filesToSync.compactMap { try? SyncPath($0, home: homeURL.path).relative })
+            : []
+        let formatter = BackupName.formatter()
+
+        var files: [BackedUpFile] = []
+        func walk(_ directory: String, relative: String) throws {
+            var backups: [Backup] = []
+            for name in try FileManager.default.contentsOfDirectory(atPath: directory) {
+                let path = directory + "/" + name
+                switch try FileOps.type(path) {
+                case .typeDirectory?:
+                    try walk(path, relative: relative.isEmpty ? name : relative + "/" + name)
+                case .typeRegular?:
+                    if !relative.isEmpty, let backup = BackupName.parse(name, using: formatter) { backups.append(backup) }
+                default:
+                    break
+                }
+            }
+            guard !backups.isEmpty else { return }
+            let display = relative.hasPrefix("_root/") ? String(relative.dropFirst("_root".count)) : "~/" + relative
+            files.append(BackedUpFile(path: display, isSynced: synced.contains(relative),
+                                      backups: backups.sorted { $0.name > $1.name }))
+        }
+        try walk(backupsURL.path, relative: "")
+        return files.sorted { $0.path < $1.path }
+    }
+
+    /// Reads a backup and the current file for showing to the user. Changes nothing.
+    func versions(of path: String, backup: Backup) throws -> BackupVersions {
+        try read(path, backup).2
+    }
+
+    /// Puts a backup back on this Mac, backing up the current content first. Refuses
+    /// (changing nothing) if either is no longer what the user saw. Works without iCloud.
+    func restore(_ path: String, from backup: Backup, expecting shown: BackupVersions) throws {
+        // A run still in flight predates this change; the next sync must not join it.
+        defer { running = nil }
+        let (file, target, versions) = try read(path, backup)
+        guard versions == shown else { throw SyncError.changedSinceShown }
+        guard versions.current != versions.backup else { return }
+
+        // If the next sync would see only the cloud as changed, it would download over the
+        // restore. Saved before writing, so a crash in between can only cause a conflict.
+        let previous = loadState()
+        var state = previous
+        if state[file.relative] == hash(versions.backup) {
+            state[file.relative] = Self.restoredMarker
+            try saveState(state)
+        }
+        do {
+            try copy(versions.backup, from: backupPath(file, backup), to: .local, at: target, of: file)
+        } catch {
+            if state != previous { try? saveState(previous) }
+            throw error
+        }
+    }
+
+    private func backupPath(_ file: SyncPath, _ backup: Backup) -> String {
+        backupsURL.appendingPathComponent(file.relative).path + "/" + backup.name
+    }
+
+    /// The steps `versions(of:backup:)` and `restore` share. Never touches iCloud.
+    private func read(_ path: String, _ backup: Backup) throws -> (SyncPath, String, BackupVersions) {
+        let file = try SyncPath(path, home: homeURL.path)
+        // Only the exact format, so the name cannot reach outside the file's backup folder.
+        guard BackupName.parse(backup.name) != nil else { throw SyncError.invalidPath("not a backup name") }
+        guard let target = try locateLocal(file) else { throw SyncError.pending }
+
+        let location = backupPath(file, backup)
+        guard let type = try FileOps.type(location) else { throw SyncError.backupMissing }
+        guard type == .typeRegular else { throw SyncError.invalidPath("not a regular file") }
+        let saved = try Data(contentsOf: URL(fileURLWithPath: location))
+        guard !saved.isEmpty else { throw SyncError.nothingToKeep }
+        return (file, target, BackupVersions(current: try contents(target), backup: saved))
     }
 
     private func syncAllFiles() -> SyncResult {
@@ -239,12 +348,12 @@ actor SyncManager {
         let cloudHasContent = cloud?.isEmpty == false
 
         func upload(_ data: Data) throws {
-            try copy(data, from: pair.localTarget, to: .cloud, of: file, pair)
+            try copy(data, from: pair.localTarget, to: .cloud, at: pair.cloud, of: file)
             state[file.relative] = hash(data)
             result.uploaded.append(path)
         }
         func download(_ data: Data) throws {
-            try copy(data, from: pair.cloud, to: .local, of: file, pair)
+            try copy(data, from: pair.cloud, to: .local, at: pair.localTarget, of: file)
             state[file.relative] = hash(data)
             result.downloaded.append(path)
         }
@@ -291,15 +400,9 @@ actor SyncManager {
             }
         }
 
-        let localTarget = try FileOps.followLinks(file.local)
-        if confinedToHome {
-            for path in [file.local, localTarget] {
-                let inside = path.hasPrefix(homeURL.path + "/") && !path.split(separator: "/").contains("..")
-                if !inside { throw SyncError.outsideTestHome }
-            }
-        }
-        for path in [localTarget, cloud] where FileOps.isAwaitingDownload(path) {
-            FileOps.requestDownload(path)
+        guard let localTarget = try locateLocal(file) else { return nil }
+        if FileOps.isAwaitingDownload(cloud) {
+            FileOps.requestDownload(cloud)
             return nil
         }
 
@@ -315,6 +418,23 @@ actor SyncManager {
             }
         }
         return Pair(localTarget: localTarget, cloud: cloud)
+    }
+
+    /// Where the local content really lives (the end of any symlink chain). nil means iCloud
+    /// still has to download it (requested). In test mode, refuses anything outside the home.
+    private func locateLocal(_ file: SyncPath) throws -> String? {
+        let localTarget = try FileOps.followLinks(file.local)
+        if confinedToHome {
+            for path in [file.local, localTarget] {
+                let inside = path.hasPrefix(homeURL.path + "/") && !path.split(separator: "/").contains("..")
+                if !inside { throw SyncError.outsideTestHome }
+            }
+        }
+        if FileOps.isAwaitingDownload(localTarget) {
+            FileOps.requestDownload(localTarget)
+            return nil
+        }
+        return localTarget
     }
 
     /// Basenames that do not identify one file in the old flat layout.
@@ -338,8 +458,8 @@ actor SyncManager {
     }
 
     /// Backs up whatever `side` holds, then atomically replaces it with `data`.
-    private func copy(_ data: Data, from source: String, to side: SyncSide, of file: SyncPath, _ pair: Pair) throws {
-        let destination = side == .local ? pair.localTarget : pair.cloud
+    private func copy(_ data: Data, from source: String, to side: SyncSide, at destination: String,
+                      of file: SyncPath) throws {
         let existingType = try FileOps.type(destination)
         if existingType != .typeSymbolicLink, let old = try contents(destination), !old.isEmpty, old != data {
             try backUp(old, of: file, from: side)
@@ -364,11 +484,7 @@ actor SyncManager {
         try fileManager.createDirectory(atPath: directory, withIntermediateDirectories: true,
                                         attributes: [.posixPermissions: 0o700])
 
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyyMMdd-HHmmss.SSS"
-        let stamp = formatter.string(from: Date())
+        let stamp = BackupName.formatter().string(from: Date())
 
         // Names sort oldest first, including several within one millisecond.
         let existing = try fileManager.contentsOfDirectory(atPath: directory)
@@ -381,7 +497,7 @@ actor SyncManager {
         try FileOps.write(data, to: directory + "/" + prefix + side.rawValue, mode: 0o600)
 
         let backups = try fileManager.contentsOfDirectory(atPath: directory)
-            .filter { $0.hasSuffix("-local") || $0.hasSuffix("-cloud") }
+            .filter { BackupName.parse($0) != nil }
             .sorted()
         for name in backups.dropLast(Self.backupsKeptPerFile) {
             try? fileManager.removeItem(atPath: directory + "/" + name)

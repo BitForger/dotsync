@@ -28,6 +28,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var windowCloseHandler: WindowCloseHandler?
     /// One window per conflicted file; the handler is the window's delegate, which doesn't retain it.
     private var conflictWindows: [String: (window: NSWindow, handler: WindowCloseHandler)] = [:]
+    private var backupsWindow: (window: NSWindow, handler: WindowCloseHandler)?
     private var updater: Updater?
     private var lastResult: SyncResult?
     private var lastSyncDate: Date?
@@ -103,6 +104,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Open Settings…", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "Open iCloud Folder", action: #selector(openICloudFolder), keyEquivalent: "o"))
+        menu.addItem(NSMenuItem(title: "Restore a Backup\u{2026}", action: #selector(openBackups), keyEquivalent: ""))
         if let updater {
             menu.addItem(updater.menuItem())
         }
@@ -191,27 +193,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
         
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
-            styleMask: [.titled, .closable, .resizable],
-            backing: .buffered,
-            defer: false
-        )
         let manager = syncManager!
         let model = ConflictModel(
             path: path,
             load: { try await manager.versions(of: $0) },
             resolve: { try await manager.resolve($0, keeping: $1, expecting: $2) },
             open: ConflictView.openInTextEditor,
-            finish: { [weak self, weak window] in
-                window?.close()
+            finish: { [weak self] in
+                self?.conflictWindows[path]?.window.close()
                 self?.runSync()
             })
-        window.title = "Conflict: \(path)"
-        window.contentView = NSHostingView(rootView: ConflictView(model: model))
-        window.contentMinSize = NSSize(width: 600, height: 360)
-        window.center()
-        window.isReleasedWhenClosed = false
+        let window = makeWindow(title: "Conflict: \(path)", size: NSSize(width: 900, height: 600),
+                                minSize: NSSize(width: 600, height: 360), content: ConflictView(model: model))
         
         let handler = WindowCloseHandler(
             onClose: { [weak self] in self?.conflictWindows[path] = nil },
@@ -221,6 +214,47 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         Task { await model.reload() }
+    }
+    
+    @objc func openBackups() {
+        if let window = backupsWindow?.window {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        
+        let manager = syncManager!
+        let model = BackupsModel(
+            list: { try await manager.backedUpFiles() },
+            load: { try await manager.versions(of: $0, backup: $1) },
+            restore: { try await manager.restore($0, from: $1, expecting: $2) },
+            didRestore: { [weak self] in self?.runSync() })
+        let window = makeWindow(title: "Backups", size: NSSize(width: 1000, height: 600),
+                                minSize: NSSize(width: 800, height: 400), content: BackupsView(model: model))
+        
+        let handler = WindowCloseHandler(
+            onClose: { [weak self] in self?.backupsWindow = nil },
+            onBecomeKey: { Task { await model.reload() } })
+        window.delegate = handler
+        backupsWindow = (window, handler)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        Task { await model.reload() }
+    }
+    
+    private func makeWindow<Content: View>(title: String, size: NSSize, minSize: NSSize, content: Content) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = title
+        window.contentView = NSHostingView(rootView: content)
+        window.contentMinSize = minSize
+        window.center()
+        window.isReleasedWhenClosed = false
+        return window
     }
     
     @objc func openSettings() {
