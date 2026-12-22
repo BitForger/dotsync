@@ -26,6 +26,36 @@ DotSync runs quietly in your menu bar and keeps your dotfiles and config files i
 
 > **Secrets are uploaded too.** Every listed file is copied into your iCloud Drive as is, and backups are plain copies on your Mac. DotSync does not warn you or encrypt anything. Don't add private keys, tokens or credential files unless you accept that. Check files like `~/.zshrc` and `~/.gitconfig` for secrets as well.
 
+## Requirements
+
+- macOS 14 (Sonoma) or later
+- iCloud Drive enabled
+
+App Sandbox is turned off on purpose, so DotSync can read and write files such as `~/.ssh/config`.
+
+## Installation
+
+With [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask bitforger/tap/dotsync
+```
+
+If you already copied DotSync into `/Applications` by hand, add `--adopt` so Homebrew takes over that copy.
+
+Or install it yourself:
+
+1. Download `DotSync-<version>.zip` from the latest release on the [Releases](../../releases) page and unzip it
+2. Move `dotsync.app` to your `/Applications` folder
+3. Launch the app — it will appear in your menu bar
+4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
+
+### Updates
+
+DotSync asks GitHub once a day whether there is a new version. If there is, you get a notification and the menu shows **Update Available**; choose it to read what changed and install. In **Settings** you can turn the check off, or have updates installed without asking the next time DotSync quits. Keep the app in `/Applications`: macOS may not let it update itself from your Downloads folder.
+
+Version 27.1 and earlier can't update themselves. Install 27.2 or later by hand once.
+
 ## Default Files Synced
 
 Out of the box, DotSync will sync the following files:
@@ -122,36 +152,6 @@ If the file or the backup changes while the window is open, nothing is restored,
 **Upgrade all your Macs together.** Earlier versions stored files directly in the `DotSync` folder, under their file name only. This version copies those into `files/` the first time it needs them and leaves the originals in place. A Mac still running an earlier version keeps reading and writing the old copies, so changes no longer travel between old and new versions.
 
 A file whose name is shared by several listed files (two files called `config`, or any `config.json`) is not copied over, because the old layout can't tell them apart. After every Mac is upgraded you can delete the old copies and any `.backup` files left next to your dotfiles.
-
-## Requirements
-
-- macOS 14 (Sonoma) or later
-- iCloud Drive enabled
-
-App Sandbox is turned off on purpose, so DotSync can read and write files such as `~/.ssh/config`.
-
-## Installation
-
-With [Homebrew](https://brew.sh):
-
-```sh
-brew install --cask bitforger/tap/dotsync
-```
-
-If you already copied DotSync into `/Applications` by hand, add `--adopt` so Homebrew takes over that copy.
-
-Or install it yourself:
-
-1. Download `DotSync-<version>.zip` from the latest release on the [Releases](../../releases) page and unzip it
-2. Move `dotsync.app` to your `/Applications` folder
-3. Launch the app — it will appear in your menu bar
-4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
-
-### Updates
-
-DotSync asks GitHub once a day whether there is a new version. If there is, you get a notification and the menu shows **Update Available**; choose it to read what changed and install. In **Settings** you can turn the check off, or have updates installed without asking the next time DotSync quits. Keep the app in `/Applications`: macOS may not let it update itself from your Downloads folder.
-
-Version 27.1 and earlier can't update themselves. Install 27.2 or later by hand once.
 
 ## Usage
 
