@@ -114,29 +114,58 @@ actor SyncManager {
         return await task.value
     }
 
+    /// Reads both sides of `path` for showing to the user. Changes nothing the user can see.
+    func versions(of path: String) throws -> ConflictVersions {
+        guard isAvailable else { throw SyncError.unavailable }
+        try createCloudFolders()
+        let (_, _, pair) = try locate(path, allowCloudSymlink: false)
+        return ConflictVersions(path: path,
+                                local: try contents(pair.localTarget), cloud: try contents(pair.cloud),
+                                localURL: URL(fileURLWithPath: pair.localTarget),
+                                cloudURL: URL(fileURLWithPath: pair.cloud))
+    }
+
     /// Settles a conflict: backs up the other side, then replaces it with `side`.
-    func resolve(_ path: String, keeping side: SyncSide) throws {
+    /// With `shown`, refuses (changing nothing) if either side is no longer what the user saw.
+    func resolve(_ path: String, keeping side: SyncSide, expecting shown: ConflictVersions? = nil) throws {
         // A run still sending its notification predates this change; the next sync must not join it.
         defer { running = nil }
         guard isAvailable else { throw SyncError.unavailable }
         try createCloudFolders()
 
-        let file = try SyncPath(path, home: homeURL.path)
-        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
-        var state = loadState()
         // Keeping the local version may replace a symlink in the cloud (never follows it).
-        let pair = try prepare(file,
-                               migrate: status == .ok && state[file.relative] == nil
-                                   && !ambiguousNames(config.filesToSync).contains(file.name.lowercased()),
-                               allowCloudSymlink: side == .local)
-        guard let pair else { throw SyncError.pending }
+        let (file, loaded, pair) = try locate(path, allowCloudSymlink: side == .local)
+        var state = loaded
 
         let winner = side == .local ? pair.localTarget : pair.cloud
-        guard let data = try contents(winner), !data.isEmpty else { throw SyncError.nothingToKeep }
+        let kept: Data?
+        if let shown {
+            // The bytes compared are the bytes written.
+            let local = try contents(pair.localTarget)
+            let cloud = try contents(pair.cloud)
+            guard local == shown.local, cloud == shown.cloud else { throw SyncError.changedSinceShown }
+            kept = side == .local ? local : cloud
+        } else {
+            kept = try contents(winner)
+        }
+        guard let data = kept, !data.isEmpty else { throw SyncError.nothingToKeep }
         try copy(data, from: winner, to: side == .local ? .cloud : .local, of: file, pair)
 
         state[file.relative] = hash(data)
         try saveState(state)
+    }
+
+    /// The steps `versions` and `resolve` share, up to both sides being located.
+    private func locate(_ path: String, allowCloudSymlink: Bool) throws -> (SyncPath, [String: String], Pair) {
+        let file = try SyncPath(path, home: homeURL.path)
+        let (config, status) = SyncConfig.read(configURL: configURL, localConfigURL: localConfigURL)
+        let state = loadState()
+        let pair = try prepare(file,
+                               migrate: status == .ok && state[file.relative] == nil
+                                   && !ambiguousNames(config.filesToSync).contains(file.name.lowercased()),
+                               allowCloudSymlink: allowCloudSymlink)
+        guard let pair else { throw SyncError.pending }
+        return (file, state, pair)
     }
 
     private func syncAllFiles() -> SyncResult {

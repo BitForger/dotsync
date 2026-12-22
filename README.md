@@ -86,12 +86,13 @@ An empty file never replaces one with content.
 
 ### Resolving conflicts
 
-A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon gets a dot in its corner and the menu lists each conflicted file with two choices:
+A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon gets a dot in its corner and the menu lists each conflicted file. Choosing one opens a window that shows both versions side by side, with changed lines marked, and three buttons:
 
-- **Keep this Mac's version**: replaces the iCloud copy. Your other Macs then receive it, or report a conflict if they have changes of their own.
-- **Use iCloud version**: replaces the file on this Mac.
+- **Open Both in Editor**: opens the local file and the iCloud copy in your plain text editor, so you can merge them by hand. When you come back to the window it reads both files again.
+- **Keep This Mac's Version**: replaces the iCloud copy. Your other Macs then receive it, or report a conflict if they have changes of their own.
+- **Use iCloud Version**: replaces the file on this Mac.
 
-Either way you are asked to confirm, and the version being replaced is backed up first. To merge the two by hand, open the iCloud copy (**Open iCloud Folder**, then `files/`; press ⇧⌘. in Finder to see dotfiles), edit your local file, and choose **Keep this Mac's version**.
+A version that is missing or empty can't be kept. If the file changes while the window is open, the window updates and you choose again; if the two versions end up the same, **Done** closes it. The version being replaced is backed up first.
 
 ### Backups
 
@@ -144,7 +145,7 @@ Click the DotSync icon in the menu bar. A dot in its corner means something need
 
 | Menu Item | Description |
 |-----------|-------------|
-| **Conflict: *file*** | Shown for each conflicted file; choose which version to keep |
+| **Conflict: *file*** | Shown for each conflicted file; opens a window to compare the versions and choose one |
 | **Sync Now** | Sync immediately and report the result in a notification |
 | **Open Settings…** | Manage files and preferences |
 | **Open iCloud Folder** | Open the DotSync folder in iCloud Drive in Finder |

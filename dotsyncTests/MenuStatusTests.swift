@@ -28,10 +28,10 @@ struct MenuStatusTests {
     @Test func listsEveryProblem() {
         let result = SyncResult(conflicts: ["~/a"], pending: ["~/c"],
                                 failed: [.init(path: "~/b", reason: "is a directory")])
-        #expect(lines(result) == ["1 conflict: choose a version below",
+        #expect(lines(result) == ["1 conflict: review it below",
                                   "Failed: ~/b (is a directory)",
                                   "Waiting for download: ~/c"])
-        #expect(lines(SyncResult(conflicts: ["~/a", "~/b"])) == ["2 conflicts: choose versions below"])
+        #expect(lines(SyncResult(conflicts: ["~/a", "~/b"])) == ["2 conflicts: review them below"])
         #expect(MenuStatus.icon(for: result) == .attention)
     }
 
