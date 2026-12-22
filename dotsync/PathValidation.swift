@@ -27,7 +27,28 @@ nonisolated enum PathValidation {
     static func adding(_ input: String,
                        to files: [String],
                        home: String = Locations.current.home.path) -> Result<[String], Rejection> {
-        let path = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        appending(input.trimmingCharacters(in: .whitespacesAndNewlines), to: files, home: home)
+    }
+
+    /// Adds every acceptable path picked or dropped by the user, spelled with `~` where possible so it
+    /// works on Macs with another user name. Names are kept exactly, including outer spaces.
+    static func addingPicked(_ paths: [String],
+                             to files: [String],
+                             home: String = Locations.current.home.path)
+        -> (files: [String], rejected: [(path: String, reason: Rejection)]) {
+        var files = files
+        var rejected: [(path: String, reason: Rejection)] = []
+        for path in paths {
+            let path = abbreviated(path, home: home)
+            switch appending(path, to: files, home: home) {
+            case .success(let updated): files = updated
+            case .failure(let reason): rejected.append((path, reason))
+            }
+        }
+        return (files, rejected)
+    }
+
+    private static func appending(_ path: String, to files: [String], home: String) -> Result<[String], Rejection> {
         if path.isEmpty { return .failure(.empty) }
         if path.split(separator: "/").contains("..") { return .failure(.parentReference) }
         if path != "~" && !path.hasPrefix("~/") && !path.hasPrefix("/") { return .failure(.relative) }
@@ -46,6 +67,10 @@ nonisolated enum PathValidation {
     /// Removes every entry spelled exactly like `file`.
     static func removing(_ file: String, from files: [String]) -> [String] {
         files.filter { $0 != file }
+    }
+
+    private static func abbreviated(_ path: String, home: String) -> String {
+        path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
     /// Absolute form used for comparisons: `~` expanded, empty and "." components dropped.

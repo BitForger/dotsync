@@ -13,6 +13,7 @@ struct SettingsView: View {
     @State private var newFile: String = ""
     @State private var listError: String?
     @State private var confirmingReset = false
+    @State private var isDropTarget = false
     /// No settings exist yet; editing here would create them behind the setup question.
     @State private var notSetUp = false
     @State private var loginItem = LoginItemState()
@@ -62,9 +63,18 @@ struct SettingsView: View {
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 8)
-                    .stroke(Color.primary.opacity(0.1), lineWidth: 1)
+                    .stroke(isDropTarget && !notSetUp ? Color.accentColor : Color.primary.opacity(0.1),
+                            lineWidth: isDropTarget && !notSetUp ? 2 : 1)
             }
             .frame(height: CGFloat(filesToSync.count * 37 + 16).clamped(to: 80...200))
+            .contentShape(Rectangle())
+            .dropDestination(for: URL.self) { urls, _ in
+                // Links dragged from a browser are URLs too.
+                let paths = urls.filter(\.isFileURL).map(\.path)
+                guard !paths.isEmpty, !notSetUp else { return false }
+                addPicked(paths)
+                return true
+            } isTargeted: { isDropTarget = $0 }
             
             HStack {
                 TextField("Add file path (e.g., ~/.zshrc)", text: $newFile)
@@ -79,6 +89,9 @@ struct SettingsView: View {
                     addFile()
                 }
                 .disabled(newFile.isEmpty || notSetUp)
+                
+                Button("Choose Files…", action: chooseFiles)
+                    .disabled(notSetUp)
             }
             
             if notSetUp {
@@ -187,6 +200,43 @@ struct SettingsView: View {
             filesToSync = config.filesToSync
             listError = rejection.message
         }
+    }
+    
+    func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose files to sync."
+        panel.prompt = "Add"
+        panel.directoryURL = Locations.current.home
+        panel.showsHiddenFiles = true
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.treatsFilePackagesAsDirectories = true
+        // Keep the path of a symlinked dotfile, not the path of its target.
+        panel.resolvesAliases = false
+        
+        let finish: (NSApplication.ModalResponse) -> Void = { response in
+            if response == .OK { addPicked(panel.urls.map(\.path)) }
+        }
+        if let window = NSApp.keyWindow {
+            panel.beginSheetModal(for: window, completionHandler: finish)
+        } else {
+            finish(panel.runModal())
+        }
+    }
+    
+    private func addPicked(_ paths: [String]) {
+        // Read again: the list may have changed since it was shown.
+        var (config, status) = SyncConfig.read()
+        notSetUp = status == .absent
+        if notSetUp { return }
+        let (files, rejected) = PathValidation.addingPicked(paths, to: config.filesToSync)
+        if files == config.filesToSync {
+            filesToSync = files
+        } else {
+            config.filesToSync = files
+            guard save(config) else { return }
+        }
+        listError = rejected.isEmpty ? nil : rejected.map { "\($0.path): \($0.reason.message)" }.joined(separator: "\n")
     }
     
     func removeFile(_ file: String) {
