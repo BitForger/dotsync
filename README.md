@@ -50,6 +50,8 @@ Or install it yourself:
 3. Launch the app — it will appear in your menu bar
 4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
 
+If turning on **Start at Login** fails with **Operation not permitted**, an entry left by an older copy of DotSync may be in the way. Open **System Settings → General → Login Items & Extensions**, select DotSync under **Open at Login**, click **−**, then turn the toggle on again.
+
 ### Updates
 
 DotSync asks GitHub once a day whether there is a new version. If there is, you get a notification and the menu shows **Update Available**; choose it to read what changed and install. In **Settings** you can turn the check off, or have updates installed without asking the next time DotSync quits. Keep the app in `/Applications`: macOS may not let it update itself from your Downloads folder.

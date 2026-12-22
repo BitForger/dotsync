@@ -139,7 +139,7 @@ struct SettingsView: View {
                         }
                     }
                     
-                    if loginItem.requiresApproval {
+                    if loginItem.requiresApproval || loginItem.errorMessage != nil {
                         Button("Open Login Items Settings…") {
                             SMAppService.openSystemSettingsLoginItems()
                         }
