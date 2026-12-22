@@ -1,0 +1,82 @@
+name: Release
+
+# Push a tag like v1.2 to build the app and publish it on the Releases page:
+#   git tag v1.2 && git push origin v1.2
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      # Optional. If DEVELOPER_ID_CERT_P12 is unset the app is ad-hoc signed
+      # (works, but users must right-click > Open the first time).
+      DEVID_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+      DEVID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+      NOTARY_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+
+      - name: Import Developer ID certificate
+        if: env.DEVID_P12 != ''
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PW="$(uuidgen)"
+          echo "$DEVID_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$DEVID_P12_PASSWORD" \
+            -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PW" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Archive
+        run: |
+          if [ -n "$DEVID_P12" ]; then
+            SIGN=(CODE_SIGN_STYLE=Manual
+                  "CODE_SIGN_IDENTITY=Developer ID Application"
+                  DEVELOPMENT_TEAM="$TEAM_ID"
+                  OTHER_CODE_SIGN_FLAGS=--timestamp)
+          else
+            SIGN=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
+          fi
+          xcodebuild archive \
+            -project dotsync.xcodeproj -scheme dotsync -configuration Release \
+            -archivePath "$RUNNER_TEMP/dotsync.xcarchive" \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            "${SIGN[@]}"
+          mkdir -p dist
+          cp -R "$RUNNER_TEMP/dotsync.xcarchive/Products/Applications/dotsync.app" dist/
+
+      - name: Notarize and staple
+        if: env.DEVID_P12 != '' && env.NOTARY_APPLE_ID != ''
+        run: |
+          ditto -c -k --keepParent dist/dotsync.app "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --apple-id "$NOTARY_APPLE_ID" --password "$NOTARY_PASSWORD" \
+            --team-id "$TEAM_ID" --wait
+          xcrun stapler staple dist/dotsync.app
+
+      - name: Package
+        run: |
+          ditto -c -k --keepParent dist/dotsync.app "dist/DotSync-$VERSION.zip"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/DotSync-$VERSION.zip" \
+            --title "DotSync $VERSION" --generate-notes
