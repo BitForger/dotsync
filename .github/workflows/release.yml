@@ -120,3 +120,44 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "DotSync-$VERSION.zip" appcast.xml \
             --repo "$GITHUB_REPOSITORY" \
             --title "DotSync $VERSION" --notes-file "DotSync-$VERSION.md"
+
+  # A separate job, so that if it fails it can be re-run without publishing the release again.
+  homebrew:
+    needs: release
+    runs-on: ubuntu-latest
+    env:
+      # Fine-grained token with "Contents: read and write" on the tap only. The workflow's
+      # own token can't write to another repository.
+      TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+    steps:
+      - name: Check secret
+        run: |
+          [ -n "$TAP_TOKEN" ] || { echo "::error::The secret HOMEBREW_TAP_TOKEN is not set"; exit 1; }
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+      - name: Update the cask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --pattern "DotSync-$VERSION.zip" --dir "$RUNNER_TEMP"
+          SHA="$(sha256sum "$RUNNER_TEMP/DotSync-$VERSION.zip" | cut -d' ' -f1)"
+          sed -i -E \
+            -e "s/^  version \".*\"/  version \"$VERSION\"/" \
+            -e "s/^  sha256 \".*\"/  sha256 \"$SHA\"/" \
+            Casks/dotsync.rb
+          grep -qF "version \"$VERSION\"" Casks/dotsync.rb && grep -qF "sha256 \"$SHA\"" Casks/dotsync.rb \
+            || { echo "::error::Could not update Casks/dotsync.rb"; exit 1; }
+          if git diff --quiet; then
+            echo "The cask is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "dotsync $VERSION"
+          git push
