@@ -26,6 +26,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var settingsWindow: NSWindow?
     var windowCloseHandler: WindowCloseHandler?
+    /// One window per conflicted file; the handler is the window's delegate, which doesn't retain it.
+    private var conflictWindows: [String: (window: NSWindow, handler: WindowCloseHandler)] = [:]
     private var updater: Updater?
     private var lastResult: SyncResult?
     private var lastSyncDate: Date?
@@ -91,14 +93,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(NSMenuItem(title: "Set Up as First Mac\u{2026}", action: #selector(askAboutSetup), keyEquivalent: ""))
         }
         for path in lastResult?.conflicts ?? [] {
-            let item = NSMenuItem(title: "Conflict: \(path)", action: nil, keyEquivalent: "")
-            let choices = NSMenu()
-            for (title, side) in [("Keep this Mac\u{2019}s version", SyncSide.local), ("Use iCloud version", .cloud)] {
-                let choice = NSMenuItem(title: title, action: #selector(resolveConflict), keyEquivalent: "")
-                choice.representedObject = ConflictChoice(path: path, side: side)
-                choices.addItem(choice)
-            }
-            item.submenu = choices
+            let item = NSMenuItem(title: "Conflict: \(path)\u{2026}", action: #selector(openConflict), keyEquivalent: "")
+            item.representedObject = path
             menu.addItem(item)
         }
         
@@ -135,7 +131,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     
     /// Every sync goes through here so the menu, icon and timer follow the result.
-    private func runSync(reportingResult: Bool = false) {
+    func runSync(reportingResult: Bool = false) {
         Task {
             await syncManager.sync(reportingResult: reportingResult)
             lastResult = await syncManager.lastResult
@@ -187,42 +183,44 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         runSync(reportingResult: true)
     }
     
-    @objc func resolveConflict(_ sender: NSMenuItem) {
-        guard let choice = sender.representedObject as? ConflictChoice else { return }
-        let keepingLocal = choice.side == .local
-        let alert = NSAlert()
-        alert.messageText = keepingLocal
-            ? "Keep this Mac\u{2019}s version of \(choice.path)?"
-            : "Use the iCloud version of \(choice.path)?"
-        alert.informativeText = (keepingLocal
-            ? "It replaces the version in iCloud, which your other Macs sync from."
-            : "It replaces the file on this Mac.")
-            + " The other version is backed up in \(backupsFolderDescription) on this Mac."
-        alert.addButton(withTitle: keepingLocal ? "Keep This Mac\u{2019}s Version" : "Use iCloud Version")
-        alert.addButton(withTitle: "Cancel")
-        
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        
-        Task {
-            do {
-                try await syncManager.resolve(choice.path, keeping: choice.side)
-            } catch {
-                let failure = NSAlert()
-                failure.alertStyle = .warning
-                failure.messageText = "Couldn\u{2019}t resolve \(choice.path)"
-                failure.informativeText = error.localizedDescription
-                NSApp.activate(ignoringOtherApps: true)
-                failure.runModal()
-            }
-            runSync()
+    @objc func openConflict(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        if let window = conflictWindows[path]?.window {
+            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
         }
-    }
-    
-    private var backupsFolderDescription: String {
-        Locations.current.isTestMode
-            ? Locations.current.support.appendingPathComponent("backups").path
-            : "~/Library/Application Support/DotSync/backups"
+        
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        let manager = syncManager!
+        let model = ConflictModel(
+            path: path,
+            load: { try await manager.versions(of: $0) },
+            resolve: { try await manager.resolve($0, keeping: $1, expecting: $2) },
+            open: ConflictView.openInTextEditor,
+            finish: { [weak self, weak window] in
+                window?.close()
+                self?.runSync()
+            })
+        window.title = "Conflict: \(path)"
+        window.contentView = NSHostingView(rootView: ConflictView(model: model))
+        window.contentMinSize = NSSize(width: 600, height: 360)
+        window.center()
+        window.isReleasedWhenClosed = false
+        
+        let handler = WindowCloseHandler(
+            onClose: { [weak self] in self?.conflictWindows[path] = nil },
+            onBecomeKey: { Task { await model.reload() } })
+        window.delegate = handler
+        conflictWindows[path] = (window, handler)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        Task { await model.reload() }
     }
     
     @objc func openSettings() {
@@ -292,19 +290,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 }
 
-/// What a conflict menu item stands for.
-private struct ConflictChoice {
-    let path: String
-    let side: SyncSide
-}
-
 // Helper class to handle window close events
 class WindowCloseHandler: NSObject, NSWindowDelegate {
     let onClose: () -> Void
+    let onBecomeKey: (() -> Void)?
     
-    init(onClose: @escaping () -> Void) {
+    init(onClose: @escaping () -> Void, onBecomeKey: (() -> Void)? = nil) {
         self.onClose = onClose
+        self.onBecomeKey = onBecomeKey
         super.init()
+    }
+    
+    func windowDidBecomeKey(_ notification: Notification) {
+        onBecomeKey?()
     }
     
     func windowWillClose(_ notification: Notification) {

@@ -202,6 +202,103 @@ struct SyncManagerTests {
         #expect(sb.read(f) == "mine")
     }
 
+    // MARK: Versions and guarded resolve
+
+    @Test func versionsReturnsBothSides() async throws {
+        let (sb, f, mgr) = try await conflicted()
+        let versions = try await mgr.versions(of: f.path)
+        #expect(versions == ConflictVersions(path: f.path, local: Data("mine".utf8), cloud: Data("theirs".utf8),
+                                             localURL: f, cloudURL: sb.cloudFile("f")))
+    }
+
+    @Test func versionsFollowsALocalSymlink() async throws {
+        let sb = try Sandbox()
+        let target = try sb.write(sb.root.appendingPathComponent("dotfiles/real"), "mine")
+        let f = sb.localFile("f")
+        try sb.symlink(f, to: target)
+        try sb.write(sb.cloudFile("f"), "theirs")
+        let mgr = sb.manager(syncing: [f])
+        let versions = try await mgr.versions(of: f.path)
+        #expect(versions.local == Data("mine".utf8))
+        #expect(versions.localURL == target)
+        #expect(versions.cloudURL == sb.cloudFile("f"))
+    }
+
+    @Test func versionsReportsAMissingSideAsNil() async throws {
+        let sb = try Sandbox()
+        let f = try sb.write(sb.localFile("f"), "mine")
+        let mgr = sb.manager(syncing: [f])
+        let versions = try await mgr.versions(of: f.path)
+        #expect(versions.local == Data("mine".utf8))
+        #expect(versions.cloud == nil)
+    }
+
+    @Test func versionsThrowsWhenUnavailable() async throws {
+        let sb = try Sandbox()
+        let f = try sb.write(sb.localFile("f"), "x")
+        let mgr = sb.bareManager(cloud: sb.root.appendingPathComponent("CloudDocs/DotSync"))
+        await #expect(throws: SyncError.unavailable) { try await mgr.versions(of: f.path) }
+    }
+
+    @Test func versionsThrowsWhilePending() async throws {
+        let sb = try Sandbox()
+        try sb.write(sb.localFile(".f.icloud"), "placeholder")
+        try sb.write(sb.cloudFile("f"), "cloud")
+        let mgr = sb.manager(syncing: [sb.localFile("f")])
+        await #expect(throws: SyncError.pending) { try await mgr.versions(of: sb.localFile("f").path) }
+    }
+
+    @Test func versionsRefusesACloudSymlink() async throws {
+        let (sb, f, mgr) = try await conflicted()
+        let outside = try sb.write(sb.root.appendingPathComponent("outside"), "secret")
+        try FileManager.default.removeItem(at: sb.cloudFile("f"))
+        try sb.symlink(sb.cloudFile("f"), to: outside)
+        await #expect(throws: SyncError.cloudSymlink) { try await mgr.versions(of: f.path) }
+    }
+
+    @Test func versionsWritesNothing() async throws {
+        let (sb, f, mgr) = try await conflicted()
+        let files = sb.allFiles()
+        let state = sb.read(sb.stateURL)
+        _ = try await mgr.versions(of: f.path)
+        #expect(sb.allFiles() == files)
+        #expect(sb.read(f) == "mine")
+        #expect(sb.read(sb.cloudFile("f")) == "theirs")
+        #expect(sb.read(sb.stateURL) == state)
+        #expect(sb.backups("f").isEmpty)
+    }
+
+    @Test func resolveWithMatchingExpectationWorks() async throws {
+        for side in [SyncSide.local, .cloud] {
+            let (sb, f, mgr) = try await conflicted()
+            let shown = try await mgr.versions(of: f.path)
+            try await mgr.resolve(f.path, keeping: side, expecting: shown)
+            #expect(sb.read(f) == (side == .local ? "mine" : "theirs"))
+            #expect(sb.read(sb.cloudFile("f")) == (side == .local ? "mine" : "theirs"))
+            #expect(sb.backups("f") == [side == .local ? "theirs" : "mine"])
+        }
+    }
+
+    @Test func resolveWithStaleExpectationChangesNothing() async throws {
+        for changed in [SyncSide.local, .cloud] {
+            for keeping in [SyncSide.local, .cloud] {
+                let (sb, f, mgr) = try await conflicted()
+                let shown = try await mgr.versions(of: f.path)
+                try sb.write(changed == .local ? f : sb.cloudFile("f"), "edited since")
+                let files = sb.allFiles()
+                let state = sb.read(sb.stateURL)
+                await #expect(throws: SyncError.changedSinceShown) {
+                    try await mgr.resolve(f.path, keeping: keeping, expecting: shown)
+                }
+                #expect(sb.allFiles() == files)
+                #expect(sb.read(f) == (changed == .local ? "edited since" : "mine"))
+                #expect(sb.read(sb.cloudFile("f")) == (changed == .cloud ? "edited since" : "theirs"))
+                #expect(sb.read(sb.stateURL) == state)
+                #expect(sb.backups("f").isEmpty)
+            }
+        }
+    }
+
     // MARK: Backups
 
     @Test func keepsTheLastTwentyBackups() async throws {

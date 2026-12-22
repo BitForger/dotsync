@@ -17,7 +17,7 @@ nonisolated enum MenuStatus {
         var lines: [String] = []
         if !result.conflicts.isEmpty {
             let count = result.conflicts.count
-            lines.append(count == 1 ? "1 conflict: choose a version below" : "\(count) conflicts: choose versions below")
+            lines.append(count == 1 ? "1 conflict: review it below" : "\(count) conflicts: review them below")
         }
         lines += result.failed.map { "Failed: \($0.path) (\($0.reason))" }
         lines += result.pending.map { "Waiting for download: \($0)" }
