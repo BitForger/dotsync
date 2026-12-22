@@ -61,7 +61,7 @@ Goal: the user can tell at a glance whether things are fine, and fix them when t
 
 ## Milestone 1.0: Ready for other people
 
-- Notarized Developer ID builds from CI, with Sparkle updates and a Homebrew cask.
+- Notarized Developer ID builds from CI with Sparkle updates (done in 27.2), and a Homebrew cask.
 - An onboarding window: check iCloud, pick files, and pick a source of truth on the first Mac.
 - A small CLI (`dotsync status`, `dotsync sync`, `dotsync restore <file>`) that talks to the running app.
 - README rewritten around safety: what is backed up and where, and how conflicts work.

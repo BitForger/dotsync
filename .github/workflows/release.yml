@@ -14,21 +14,29 @@ jobs:
     runs-on: macos-26
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-      # Optional. If DEVELOPER_ID_CERT_P12 is unset the app is ad-hoc signed
-      # (works, but users must right-click > Open the first time).
       DEVID_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
       DEVID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
       TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
       NOTARY_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+      # Private half of SUPublicEDKey in Info.plist. Installed copies refuse updates
+      # signed with any other key.
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
+
+      # An unsigned release can't load Sparkle, and one without the update key can't be
+      # installed by the updater, so there is no fallback.
+      - name: Check secrets
+        run: |
+          for name in DEVID_P12 DEVID_P12_PASSWORD TEAM_ID NOTARY_APPLE_ID NOTARY_PASSWORD SPARKLE_PRIVATE_KEY; do
+            [ -n "${!name}" ] || { echo "::error::The secret for $name is not set"; exit 1; }
+          done
 
       - name: Work out version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
       - name: Import Developer ID certificate
-        if: env.DEVID_P12 != ''
         run: |
           KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
           KEYCHAIN_PW="$(uuidgen)"
@@ -44,25 +52,33 @@ jobs:
 
       - name: Archive
         run: |
-          if [ -n "$DEVID_P12" ]; then
-            SIGN=(CODE_SIGN_STYLE=Manual
-                  "CODE_SIGN_IDENTITY=Developer ID Application"
-                  DEVELOPMENT_TEAM="$TEAM_ID"
-                  OTHER_CODE_SIGN_FLAGS=--timestamp)
-          else
-            SIGN=(CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM=)
-          fi
           xcodebuild archive \
             -project dotsync.xcodeproj -scheme dotsync -configuration Release \
             -archivePath "$RUNNER_TEMP/dotsync.xcarchive" \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/packages" \
             MARKETING_VERSION="$VERSION" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
-            "${SIGN[@]}"
-          mkdir -p dist
-          cp -R "$RUNNER_TEMP/dotsync.xcarchive/Products/Applications/dotsync.app" dist/
+            CODE_SIGN_STYLE=Manual \
+            "CODE_SIGN_IDENTITY=Developer ID Application" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            OTHER_CODE_SIGN_FLAGS=--timestamp
+
+      # Exporting, unlike copying the app out of the archive, also signs the helper
+      # tools inside Sparkle.framework, which notarization requires.
+      - name: Export
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/dotsync.xcarchive" \
+            -exportOptionsPlist scripts/ExportOptions.plist \
+            -exportPath dist
+          codesign --verify --deep --strict --verbose=2 dist/dotsync.app
+          SPARKLE=dist/dotsync.app/Contents/Frameworks/Sparkle.framework/Versions/B
+          for code in "$SPARKLE" "$SPARKLE/Autoupdate" "$SPARKLE/Updater.app" "$SPARKLE"/XPCServices/*.xpc; do
+            codesign -dv "$code" 2>&1 | grep -qx "TeamIdentifier=$TEAM_ID" \
+              || { echo "::error::$code is not signed by team $TEAM_ID"; exit 1; }
+          done
 
       - name: Notarize and staple
-        if: env.DEVID_P12 != '' && env.NOTARY_APPLE_ID != ''
         run: |
           ditto -c -k --keepParent dist/dotsync.app "$RUNNER_TEMP/notarize.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
@@ -72,11 +88,34 @@ jobs:
 
       - name: Package
         run: |
-          ditto -c -k --keepParent dist/dotsync.app "dist/DotSync-$VERSION.zip"
+          mkdir "$RUNNER_TEMP/release"
+          ditto -c -k --sequesterRsrc --keepParent dist/dotsync.app "$RUNNER_TEMP/release/DotSync-$VERSION.zip"
+
+      # The feed lists only this release. If a release ever raises the minimum macOS version,
+      # start from the previous appcast.xml so older Macs still see the last one they can run.
+      - name: Write release notes and update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/release"
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+            -f tag_name="$GITHUB_REF_NAME" --jq .body > "DotSync-$VERSION.md"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" \
+            | "$RUNNER_TEMP/packages/artifacts/sparkle/Sparkle/bin/generate_appcast" \
+                --ed-key-file - \
+                --embed-release-notes \
+                --maximum-deltas 0 \
+                --download-url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+                --link "https://github.com/$GITHUB_REPOSITORY" \
+                .
+          cat appcast.xml
+          grep -q 'sparkle:edSignature=' appcast.xml \
+            || { echo "::error::The update is not signed. Does SPARKLE_PRIVATE_KEY match SUPublicEDKey?"; exit 1; }
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "dist/DotSync-$VERSION.zip" \
-            --title "DotSync $VERSION" --generate-notes
+          cd "$RUNNER_TEMP/release"
+          gh release create "$GITHUB_REF_NAME" "DotSync-$VERSION.zip" appcast.xml \
+            --title "DotSync $VERSION" --notes-file "DotSync-$VERSION.md"

@@ -35,6 +35,16 @@ struct MenuStatusTests {
         #expect(MenuStatus.icon(for: result) == .attention)
     }
 
+    @Test func theUpdateItemNamesAnAvailableVersion() {
+        #expect(MenuStatus.updateItemTitle(availableVersion: nil) == "Check for Updates\u{2026}")
+        #expect(MenuStatus.updateItemTitle(availableVersion: "27.3") == "Update Available: 27.3\u{2026}")
+    }
+
+    /// Tests, test mode and local Debug builds must not replace themselves with a release.
+    @Test func debugBuildsHaveNoUpdater() {
+        #expect(Updater.start() == nil)
+    }
+
     @Test func aPendingDownloadNeedsNoAttention() {
         let result = SyncResult(pending: ["~/c"])
         #expect(lines(result) == ["Waiting for download: ~/c"])
