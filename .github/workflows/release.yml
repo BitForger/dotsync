@@ -11,8 +11,9 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: macos-26
     env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
       # Optional. If DEVELOPER_ID_CERT_P12 is unset the app is ad-hoc signed
       # (works, but users must right-click > Open the first time).
       DEVID_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
