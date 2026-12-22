@@ -9,6 +9,8 @@ import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
+    /// Nil when this build doesn't update itself.
+    let updater: Updater?
     @State private var filesToSync: [String] = []
     @State private var newFile: String = ""
     @State private var listError: String?
@@ -17,6 +19,8 @@ struct SettingsView: View {
     /// No settings exist yet; editing here would create them behind the setup question.
     @State private var notSetUp = false
     @State private var loginItem = LoginItemState()
+    @State private var checksForUpdates = false
+    @State private var installsUpdates = false
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -156,6 +160,32 @@ struct SettingsView: View {
                 .padding(4)
             }
             
+            if let updater {
+                GroupBox("Updates") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Toggle("Check for Updates Automatically", isOn: Binding(
+                            get: { checksForUpdates },
+                            set: { updater.checksAutomatically = $0; refreshUpdates() }
+                        ))
+                        .toggleStyle(.switch)
+                        
+                        Toggle("Install Updates Automatically", isOn: Binding(
+                            get: { installsUpdates },
+                            set: { updater.installsAutomatically = $0; refreshUpdates() }
+                        ))
+                        .toggleStyle(.switch)
+                        .disabled(!checksForUpdates)
+                        
+                        Text("You have DotSync \(Self.version). Automatic updates are installed when DotSync quits.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(4)
+                }
+            }
+            
             HStack {
                 Button("Reset to Defaults") {
                     confirmingReset = true
@@ -184,7 +214,17 @@ struct SettingsView: View {
         filesToSync = config.filesToSync
         notSetUp = status == .absent
         loginItem = LaunchAgentManager.state()
+        refreshUpdates()
     }
+    
+    /// Sparkle's own window can change these too.
+    private func refreshUpdates() {
+        guard let updater else { return }
+        checksForUpdates = updater.checksAutomatically
+        installsUpdates = updater.installsAutomatically
+    }
+    
+    private static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     
     func addFile() {
         // Return in the text field gets here even while Add is disabled.
@@ -269,5 +309,5 @@ extension Comparable {
 }
 
 #Preview {
-    SettingsView()
+    SettingsView(updater: nil)
 }

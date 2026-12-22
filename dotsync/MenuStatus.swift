@@ -24,6 +24,10 @@ nonisolated enum MenuStatus {
         return lines.isEmpty ? ["Last synced \(time)"] : lines
     }
 
+    static func updateItemTitle(availableVersion: String?) -> String {
+        availableVersion.map { "Update Available: \($0)\u{2026}" } ?? "Check for Updates\u{2026}"
+    }
+
     /// A pending download resolves itself, so it doesn't change the icon.
     static func icon(for result: SyncResult?) -> MenuBarIcon {
         guard let result else { return .ready }

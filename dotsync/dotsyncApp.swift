@@ -26,6 +26,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var syncTimer: Timer?
     var settingsWindow: NSWindow?
     var windowCloseHandler: WindowCloseHandler?
+    private var updater: Updater?
     private var lastResult: SyncResult?
     private var lastSyncDate: Date?
     private var hasAskedAboutSetup = false
@@ -50,6 +51,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         
+        updater = Updater.start()
         syncManager = SyncManager()
         setupMenuBar()
         scheduleSync(everyMinutes: 5)
@@ -105,6 +107,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Open Settings…", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "Open iCloud Folder", action: #selector(openICloudFolder), keyEquivalent: "o"))
+        if let updater {
+            menu.addItem(updater.menuItem())
+        }
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
     }
@@ -224,7 +229,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let window = settingsWindow {
             window.makeKeyAndOrderFront(nil)
         } else {
-            let settingsView = SettingsView()
+            let settingsView = SettingsView(updater: updater)
             let window = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 500, height: 420),
                 styleMask: [.titled, .closable],

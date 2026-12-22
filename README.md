@@ -21,6 +21,7 @@ DotSync runs quietly in your menu bar and keeps your dotfiles and config files i
 - **Backups**: a copy is kept before DotSync replaces a file's content
 - **Status at a glance**: the menu shows the last sync or what went wrong, and the icon changes when something needs you
 - **Start at login**: optional
+- **Updates itself**: checks for new versions daily, and installs one when you say so
 - **Configurable file list**: add or remove files in Settings; the list is shared by your Macs
 
 > **Secrets are uploaded too.** Every listed file is copied into your iCloud Drive as is, and backups are plain copies on your Mac. DotSync does not warn you or encrypt anything. Don't add private keys, tokens or credential files unless you accept that. Check files like `~/.zshrc` and `~/.gitconfig` for secrets as well.
@@ -131,6 +132,12 @@ App Sandbox is turned off on purpose, so DotSync can read and write files such a
 3. Launch the app — it will appear in your menu bar
 4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
 
+### Updates
+
+DotSync asks GitHub once a day whether there is a new version. If there is, you get a notification and the menu shows **Update Available**; choose it to read what changed and install. In **Settings** you can turn the check off, or have updates installed without asking the next time DotSync quits. Keep the app in `/Applications`: macOS may not let it update itself from your Downloads folder.
+
+Version 27.1 and earlier can't update themselves. Install 27.2 or later by hand once.
+
 ## Usage
 
 Click the DotSync icon in the menu bar. A dot in its corner means something needs you; a dimmed icon means iCloud Drive is unavailable. The top of the menu shows when the last sync ran, or what is wrong (iCloud Drive unavailable, failed files and why, files waiting to download, conflicts).
@@ -141,6 +148,7 @@ Click the DotSync icon in the menu bar. A dot in its corner means something need
 | **Sync Now** | Sync immediately and report the result in a notification |
 | **Open Settings…** | Manage files and preferences |
 | **Open iCloud Folder** | Open the DotSync folder in iCloud Drive in Finder |
+| **Check for Updates…** | Look for a new version now; reads **Update Available: *version*…** when one was found |
 | **Quit** | Quit the app |
 
 Automatic syncs notify you only when a new problem appears, when files are downloaded, and when the first sync after launch succeeds.
@@ -153,6 +161,7 @@ In the Settings window you can:
 - **Remove files** — click the trash icon next to any file to stop syncing it
 - **Reset to Defaults** — restore the default list of files (asks first)
 - **Start at Login** — start DotSync automatically when you log in
+- **Updates** — choose whether to check for and install new versions automatically
 
 ## Building from Source
 
@@ -164,6 +173,16 @@ This project is built with **Swift** and **SwiftUI** using Xcode.
    ```
 2. Open `dotsync.xcodeproj` in Xcode
 3. Select your target Mac and press **⌘R** to build and run
+
+Debug builds never check for updates.
+
+## Releasing
+
+Set `MARKETING_VERSION` in the Xcode project, merge, then push a tag such as `v27.2`. The [release workflow](.github/workflows/release.yml) signs, notarizes and publishes the app together with `appcast.xml`, the feed installed copies read. It needs these repository secrets: `DEVELOPER_ID_CERT_P12`, `DEVELOPER_ID_CERT_PASSWORD`, `APPLE_TEAM_ID`, `NOTARY_APPLE_ID`, `NOTARY_APP_PASSWORD` and `SPARKLE_PRIVATE_KEY`.
+
+- **`SPARKLE_PRIVATE_KEY`** is the private half of `SUPublicEDKey` in `Info.plist`, made with Sparkle's `generate_keys`. Keep a backup. Don't replace it and the Developer ID certificate in the same release, or installed copies will refuse the update.
+- **The feed address** in `Info.plist` is built into every installed copy, so it must keep working if the repository is ever renamed.
+- **Every release must be marked as the latest** on GitHub and include `appcast.xml`, or update checks fail.
 
 ## Testing by Hand
 

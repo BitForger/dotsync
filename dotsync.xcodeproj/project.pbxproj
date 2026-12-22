@@ -8,12 +8,14 @@
 
 /* Begin PBXBuildFile section */
 		84C2F8112F55FBF800DD941F /* Export Options.plist in Resources */ = {isa = PBXBuildFile; fileRef = 84C2F8102F55FBF800DD941F /* Export Options.plist */; };
+		84C2FA012F70000000DD9401 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = 84C2FA022F70000000DD9401 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		84C2F9022F60000000DD9401 /* dotsyncTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = dotsyncTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		84C2F7D42F52160900DD941F /* dotsync.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = dotsync.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		84C2F8102F55FBF800DD941F /* Export Options.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Export Options.plist"; sourceTree = "<group>"; };
+		84C2FA042F70000000DD9401 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,6 +53,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				84C2FA012F70000000DD9401 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -60,6 +63,7 @@
 		84C2F7CB2F52160900DD941F = {
 			isa = PBXGroup;
 			children = (
+				84C2FA042F70000000DD9401 /* Info.plist */,
 				84C2F8102F55FBF800DD941F /* Export Options.plist */,
 				84C2F7D62F52160900DD941F /* dotsync */,
 				84C2F9032F60000000DD9401 /* dotsyncTests */,
@@ -96,6 +100,7 @@
 			);
 			name = dotsync;
 			packageProductDependencies = (
+				84C2FA022F70000000DD9401 /* Sparkle */,
 			);
 			productName = dotsync;
 			productReference = 84C2F7D42F52160900DD941F /* dotsync.app */;
@@ -152,6 +157,9 @@
 			);
 			mainGroup = 84C2F7CB2F52160900DD941F;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				84C2FA032F70000000DD9401 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 84C2F7D52F52160900DD941F /* Products */;
 			projectDirPath = "";
@@ -342,6 +350,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DotSync;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -351,7 +360,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 27.1;
+				MARKETING_VERSION = 27.2;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -379,6 +388,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DotSync;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -388,7 +398,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 27.1;
+				MARKETING_VERSION = 27.2;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -466,6 +476,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		84C2FA032F70000000DD9401 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.11.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		84C2FA022F70000000DD9401 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 84C2FA032F70000000DD9401 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 84C2F7CC2F52160900DD941F /* Project object */;
 }
