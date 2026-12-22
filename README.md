@@ -121,8 +121,8 @@ App Sandbox is turned off on purpose, so DotSync can read and write files such a
 
 ## Installation
 
-1. Download the latest release from the [Releases](../../releases) page
-2. Move `DotSync.app` to your `/Applications` folder
+1. Download `DotSync-<version>.zip` from the latest release on the [Releases](../../releases) page and unzip it
+2. Move `dotsync.app` to your `/Applications` folder
 3. Launch the app — it will appear in your menu bar
 4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
 
@@ -155,7 +155,7 @@ This project is built with **Swift** and **SwiftUI** using Xcode.
 
 1. Clone the repository:
    ```sh
-   git clone https://github.com/BitForger/config-sync.git
+   git clone https://github.com/BitForger/dotsync.git
    ```
 2. Open `dotsync.xcodeproj` in Xcode
 3. Select your target Mac and press **⌘R** to build and run
