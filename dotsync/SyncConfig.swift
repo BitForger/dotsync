@@ -90,7 +90,7 @@ nonisolated struct SyncConfig: Sendable {
     @discardableResult
     func save(to url: URL? = nil) -> Bool {
         let url = url ?? SyncConfig.configURL
-        guard FileOps.isDirectory(SyncConfig.cloudFolder(of: url).deletingLastPathComponent().path) else { return false }
+        guard SyncConfig.isCloudAvailable(for: url) else { return false }
 
         switch Slot(url) {
         case .pending, .unreadable:
@@ -115,6 +115,11 @@ nonisolated struct SyncConfig: Sendable {
     private static func write(_ data: Data, ifDirectoryExistsFor url: URL) {
         guard FileOps.isDirectory(url.deletingLastPathComponent().path) else { return }
         try? FileOps.write(data, to: url.path, mode: 0o644)
+    }
+
+    /// False when iCloud Drive (the folder that holds ours) is missing.
+    static func isCloudAvailable(for configURL: URL) -> Bool {
+        FileOps.isDirectory(cloudFolder(of: configURL).deletingLastPathComponent().path)
     }
 
     private static func cloudFolder(of configURL: URL) -> URL {

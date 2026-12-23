@@ -135,7 +135,7 @@ struct SyncManagerTests {
         let f = try sb.write(sb.localFile("f"), "same")
         try sb.write(sb.cloudFile("f"), "same")
         let first = await sb.manager(syncing: [f]).sync()
-        #expect(first == SyncResult())
+        #expect(first == SyncResult(unchanged: [f.path]))
         try sb.write(sb.cloudFile("f"), "newer on the other Mac")
         // A new manager: the state comes from disk.
         let second = await sb.bareManager().sync()
@@ -149,7 +149,7 @@ struct SyncManagerTests {
         let mgr = sb.manager(syncing: [up, sb.localFile("down")])
         await mgr.sync()
         let again = await mgr.sync()
-        #expect(again == SyncResult())
+        #expect(again == SyncResult(unchanged: [up.path, sb.localFile("down").path]))
         #expect(sb.backups("up").isEmpty)
         #expect(sb.backups("down").isEmpty)
     }
@@ -182,7 +182,7 @@ struct SyncManagerTests {
         #expect(sb.read(f) == "mine")
         #expect(sb.read(sb.cloudFile("f")) == "mine")
         #expect(sb.backups("f") == ["theirs"])
-        #expect(await mgr.sync() == SyncResult())
+        #expect(await mgr.sync() == SyncResult(unchanged: [f.path]))
     }
 
     @Test func resolveKeepingCloud() async throws {
@@ -191,7 +191,7 @@ struct SyncManagerTests {
         #expect(sb.read(f) == "theirs")
         #expect(sb.read(sb.cloudFile("f")) == "theirs")
         #expect(sb.backups("f") == ["mine"])
-        #expect(await mgr.sync() == SyncResult())
+        #expect(await mgr.sync() == SyncResult(unchanged: [f.path]))
     }
 
     @Test func resolveRefusesMissingWinner() async throws {

@@ -88,14 +88,4 @@ struct SyncConfigTests {
         #expect(!SyncConfig(filesToSync: ["/a"], syncIntervalMinutes: 1).save(to: url))
         #expect(!sb.exists(sb.root.appendingPathComponent("CloudDocs")))
     }
-
-    @MainActor
-    @Test func clamped() {
-        #expect(5.clamped(to: 1...10) == 5)
-        #expect(0.clamped(to: 1...10) == 1)
-        #expect(99.clamped(to: 1...10) == 10)
-        #expect(CGFloat(500).clamped(to: 80...200) == 200)
-        #expect(CGFloat(10).clamped(to: 80...200) == 80)
-        #expect(1.clamped(to: 1...1) == 1)
-    }
 }

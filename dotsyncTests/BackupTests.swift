@@ -221,7 +221,7 @@ struct BackupTests {
         try await mgr.resolve(f.path, keeping: .local)
         #expect(sb.read(sb.stateURL)?.contains("restored") == false)
         #expect(sb.read(sb.cloudFile("f")) == "v1")
-        #expect(await mgr.sync() == SyncResult())
+        #expect(await mgr.sync() == SyncResult(unchanged: [f.path]))
     }
 
     @Test func restoringLastSyncedContentWithCloudUnchangedSettles() async throws {
@@ -229,7 +229,7 @@ struct BackupTests {
         try await restore(mgr, f, backup)
         #expect(sb.read(sb.stateURL)?.contains("restored") == true)
 
-        #expect(await mgr.sync() == SyncResult())
+        #expect(await mgr.sync() == SyncResult(unchanged: [f.path]))
         #expect(sb.read(sb.stateURL)?.contains("restored") == false)
         try sb.write(f, "v4")
         #expect(await mgr.sync().uploaded == [f.path])

@@ -360,7 +360,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 27.3.1;
+				MARKETING_VERSION = 27.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
@@ -398,7 +398,7 @@
 					"@executable_path/../Frameworks",
 				);
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
-				MARKETING_VERSION = 27.3.1;
+				MARKETING_VERSION = 27.4;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bitforger.dotsync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;

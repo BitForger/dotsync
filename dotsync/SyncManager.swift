@@ -111,6 +111,11 @@ actor SyncManager {
         }
     }
 
+    /// The settings were edited. A run still sending its notification predates that; the next sync must not join it.
+    func settingsDidChange() {
+        running = nil
+    }
+
     // MARK: - Sync
 
     /// Calls made while a sync is running share its result. A run sends at most one
@@ -368,6 +373,7 @@ actor SyncManager {
             let cloudHash = hash(cloud)
             if localHash == cloudHash {
                 state[file.relative] = localHash
+                result.unchanged.append(path)
             } else if state[file.relative] == cloudHash {
                 try upload(local)
             } else if state[file.relative] == localHash {
