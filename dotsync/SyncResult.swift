@@ -14,6 +14,8 @@ nonisolated struct SyncResult: Sendable, Equatable {
 
     var uploaded: [String] = []
     var downloaded: [String] = []
+    /// Already the same on both sides.
+    var unchanged: [String] = []
     /// Both sides differ and neither can be chosen safely. See `SyncManager.resolve`.
     var conflicts: [String] = []
     /// Nothing to copy: missing or empty on both sides.

@@ -17,6 +17,13 @@ struct DotSyncApp: App {
         Settings {
             EmptyView()
         }
+        .commands {
+            // The scene above is empty; Command-comma opens the real window.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings\u{2026}") { appDelegate.openSettings() }
+                    .keyboardShortcut(",")
+            }
+        }
     }
 }
 
@@ -24,8 +31,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem!
     var syncManager: SyncManager!
     var syncTimer: Timer?
-    var settingsWindow: NSWindow?
-    var windowCloseHandler: WindowCloseHandler?
+    private var settings: (window: NSWindow, handler: WindowCloseHandler, model: SettingsModel)?
     /// One window per conflicted file; the handler is the window's delegate, which doesn't retain it.
     private var conflictWindows: [String: (window: NSWindow, handler: WindowCloseHandler)] = [:]
     private var backupsWindow: (window: NSWindow, handler: WindowCloseHandler)?
@@ -102,7 +108,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Sync Now", action: #selector(syncNow), keyEquivalent: "s"))
         menu.addItem(NSMenuItem.separator())
-        menu.addItem(NSMenuItem(title: "Open Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem(title: "Open iCloud Folder", action: #selector(openICloudFolder), keyEquivalent: "o"))
         menu.addItem(NSMenuItem(title: "Restore a Backup\u{2026}", action: #selector(openBackups), keyEquivalent: ""))
         if let updater {
@@ -132,13 +138,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         syncTimer = timer
     }
     
-    /// Every sync goes through here so the menu, icon and timer follow the result.
-    func runSync(reportingResult: Bool = false) {
+    /// Every sync goes through here so the menu, icon, timer and Settings follow the result.
+    func runSync(reportingResult: Bool = false, settingsChanged: Bool = false) {
         Task {
+            if settingsChanged { await syncManager.settingsDidChange() }
             await syncManager.sync(reportingResult: reportingResult)
             lastResult = await syncManager.lastResult
             lastSyncDate = await syncManager.lastSyncDate
             updateStatusIcon()
+            settings?.model.syncFinished(lastResult, at: lastSyncDate)
             scheduleSync(everyMinutes: await syncManager.syncIntervalMinutes)
             // Once per launch; after that the menu item is there.
             if lastResult?.needsSetup == true && !hasAskedAboutSetup {
@@ -187,6 +195,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     
     @objc func openConflict(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
+        showConflict(path)
+    }
+    
+    private func showConflict(_ path: String) {
         if let window = conflictWindows[path]?.window {
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
@@ -258,35 +270,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     
     @objc func openSettings() {
-        if let window = settingsWindow {
+        if let window = settings?.window {
             window.makeKeyAndOrderFront(nil)
-        } else {
-            let settingsView = SettingsView(updater: updater)
-            let window = NSWindow(
-                contentRect: NSRect(x: 0, y: 0, width: 500, height: 420),
-                styleMask: [.titled, .closable],
-                backing: .buffered,
-                defer: false
-            )
-            window.title = "DotSync Settings"
-            window.contentView = NSHostingView(rootView: settingsView)
-            window.center()
-            window.isReleasedWhenClosed = false
-            
-            // Clear our reference when window closes
-            let handler = WindowCloseHandler { [weak self] in
-                self?.settingsWindow = nil
-                self?.windowCloseHandler = nil
-                // The file list may have changed; don't keep offering removed files.
-                self?.runSync()
-            }
-            windowCloseHandler = handler
-            window.delegate = handler
-            
-            settingsWindow = window
-            window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
         }
         
+        let model = SettingsModel(actions: .init(
+            settingsChanged: { [weak self] in self?.runSync(settingsChanged: true) },
+            syncNow: { [weak self] in self?.syncNow() },
+            reviewConflict: { [weak self] in self?.showConflict($0) },
+            setUp: { [weak self] in self?.askAboutSetup() }))
+        model.syncFinished(lastResult, at: lastSyncDate)
+        let window = SettingsWindow.make(model: model, updater: updater)
+        
+        let handler = WindowCloseHandler(
+            onClose: { [weak self] in self?.settings = nil },
+            onBecomeKey: { model.reload() })
+        window.delegate = handler
+        settings = (window, handler, model)
+        window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
     

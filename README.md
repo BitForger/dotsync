@@ -48,9 +48,9 @@ Or install it yourself:
 1. Download `DotSync-<version>.zip` from the latest release on the [Releases](../../releases) page and unzip it
 2. Move `dotsync.app` to your `/Applications` folder
 3. Launch the app — it will appear in your menu bar
-4. *(Optional)* Open **Settings** and enable **Start at Login** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
+4. *(Optional)* Open **Settings** and turn on **Start at login** under **General** to have DotSync run automatically on every login. macOS may ask you to approve it in System Settings.
 
-If turning on **Start at Login** fails with **Operation not permitted**, an entry left by an older copy of DotSync may be in the way. Open **System Settings → General → Login Items & Extensions**, select DotSync under **Open at Login**, click **−**, then turn the toggle on again.
+If turning on **Start at login** fails with **Operation not permitted**, an entry left by an older copy of DotSync may be in the way. Open **System Settings → General → Login Items & Extensions**, select DotSync under **Open at Login**, click **−**, then turn the toggle on again.
 
 ### Updates
 
@@ -163,7 +163,7 @@ Click the DotSync icon in the menu bar. A dot in its corner means something need
 |-----------|-------------|
 | **Conflict: *file*** | Shown for each conflicted file; opens a window to compare the versions and choose one |
 | **Sync Now** | Sync immediately and report the result in a notification |
-| **Open Settings…** | Manage files and preferences |
+| **Settings…** | Manage files and preferences |
 | **Open iCloud Folder** | Open the DotSync folder in iCloud Drive in Finder |
 | **Restore a Backup…** | Browse the backups on this Mac, compare one with the current file and restore it |
 | **Check for Updates…** | Look for a new version now; reads **Update Available: *version*…** when one was found |
@@ -175,11 +175,20 @@ Automatic syncs notify you only when a new problem appears, when files are downl
 
 In the Settings window you can:
 
-- **Add files** — click **Choose Files…** to pick one or more files (hidden files are shown), drag files from Finder onto the list, or type a path (e.g. `~/.bashrc`) and click **Add**
-- **Remove files** — click the trash icon next to any file to stop syncing it
-- **Reset to Defaults** — restore the default list of files (asks first)
-- **Start at Login** — start DotSync automatically when you log in
-- **Updates** — choose whether to check for and install new versions automatically
+**Files**
+
+- **See each file's status** from the last sync, and click **Review…** to settle a conflict
+- **Add files**: choose **Add → Choose Files…** (hidden files are shown) or **Add → Enter Path…**, or drag files from Finder onto the list
+- **Remove files**: select them and click **Remove**. They stop syncing on every Mac, existing copies are kept, and **Undo** puts them back on the list
+- **Reset File List…**, in the **⋯** menu, restores the default list (asks first)
+
+**General**
+
+- **Sync every**: how often to sync, on all your Macs
+- **Start at login**: start DotSync automatically when you log in
+- **Updates**: choose whether to check for and install new versions automatically
+
+Changes to the file list and interval take effect right away.
 
 ## Building from Source
 

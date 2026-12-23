@@ -46,6 +46,10 @@ final class Updater: NSObject {
         set { controller.updater.automaticallyDownloadsUpdates = newValue }
     }
 
+    func checkNow() {
+        controller.checkForUpdates(nil)
+    }
+
     /// Sparkle disables the item while it is busy.
     func menuItem() -> NSMenuItem {
         let item = NSMenuItem(title: MenuStatus.updateItemTitle(availableVersion: availableVersion),
