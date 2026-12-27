@@ -7,6 +7,13 @@
 
 A lightweight macOS menu bar app that automatically syncs your config files between your Macs using iCloud Drive — no manual effort required.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/overview-dark.png">
+    <img src="docs/screenshots/overview-light.png" alt="The DotSync menu open in the menu bar, next to a Settings window where every file is in sync" width="960">
+  </picture>
+</p>
+
 ## Overview
 
 DotSync runs quietly in your menu bar and keeps your dotfiles and config files in sync across all your Macs. It uses iCloud Drive as the sync backend, so there's no extra account or service to set up — just iCloud, which you already have.
@@ -100,6 +107,13 @@ On each Mac only:
 
 If a Mac has never synced and there are no DotSync settings in iCloud Drive, DotSync asks whether this is your first Mac with it. Answer **No** if you already use it elsewhere: nothing is written, and syncing starts once the settings download. Answer **Yes** to create the default settings. You can change your answer later with **Set Up as First Mac…** in the menu.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/first-launch-dark.png">
+    <img src="docs/screenshots/first-launch-light.png" alt="The question DotSync asks on first launch: Is this your first Mac with DotSync?" width="560">
+  </picture>
+</p>
+
 ### What a sync does
 
 Each file's content on this Mac is compared with the copy in iCloud and with what both looked like when this Mac last synced it.
@@ -120,6 +134,13 @@ An empty file never replaces one with content.
 
 A new Mac, or a Mac upgrading from an earlier version, will often start with conflicts, for example when its stock `~/.zshrc` differs from yours. The menu bar icon gets a dot in its corner and the menu lists each conflicted file. Choosing one opens a window that shows both versions side by side, with changed lines marked, and three buttons:
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/conflict-dark.png">
+    <img src="docs/screenshots/conflict-light.png" alt="The conflict window, comparing this Mac’s .zshrc with the iCloud version line by line" width="940">
+  </picture>
+</p>
+
 - **Open Both in Editor**: opens the local file and the iCloud copy in your plain text editor, so you can merge them by hand. When you come back to the window it reads both files again.
 - **Keep This Mac's Version**: replaces the iCloud copy. Your other Macs then receive it, or report a conflict if they have changes of their own.
 - **Use iCloud Version**: replaces the file on this Mac.
@@ -138,6 +159,13 @@ Before a sync or a conflict choice replaces different, non-empty content, the ol
 
 To restore one, choose **Restore a Backup…** in the menu. It works without iCloud. The window lists the files that have backups, newest first, each marked **From this Mac** or **From iCloud**; a file that is no longer in your list is marked **Not synced**. Select a backup to see it next to the file as it is now, then click **Restore This Version**. There is no confirmation: you can see what changes, and the content being replaced is backed up first, so you can undo a restore by restoring that new backup. The window stays open afterwards.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/backups-dark.png">
+    <img src="docs/screenshots/backups-light.png" alt="The Backups window, comparing the current .gitconfig with an earlier version" width="960">
+  </picture>
+</p>
+
 If the file or the backup changes while the window is open, nothing is restored, the window updates and you decide again. A restored file that is on your list is uploaded by the next sync. If iCloud also changed since the last sync, it shows up as a conflict instead.
 
 ### Things to know
@@ -147,7 +175,7 @@ If the file or the backup changes while the window is open, nothing is restored,
 - **Folders can't be synced**, only individual files.
 - **Permissions**: files in `~/.ssh` are written with mode `0600`.
 - **iCloud Drive must be on.** Without it nothing is synced and the menu says so.
-- A change to the sync interval takes effect after the next sync. The interval is `syncIntervalMinutes` in `config.json` (minimum 1); there is no setting for it in the app.
+- **The sync interval is shared.** Change it in **Settings** under **General**. This Mac uses the new interval right away; your other Macs pick it up at their next sync. For a value that isn't in the menu, edit `syncIntervalMinutes` in `config.json` (minimum 1).
 
 ### Upgrading from an earlier version
 
@@ -158,6 +186,13 @@ A file whose name is shared by several listed files (two files called `config`, 
 ## Usage
 
 Click the DotSync icon in the menu bar. A dot in its corner means something needs you; a dimmed icon means iCloud Drive is unavailable. The top of the menu shows when the last sync ran, or what is wrong (iCloud Drive unavailable, failed files and why, files waiting to download, conflicts).
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-dark.png">
+    <img src="docs/screenshots/menu-light.png" alt="The DotSync menu with one conflict listed at the top and a dot on the menu bar icon" width="560">
+  </picture>
+</p>
 
 | Menu Item | Description |
 |-----------|-------------|
@@ -177,12 +212,26 @@ In the Settings window you can:
 
 **Files**
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-files-dark.png">
+    <img src="docs/screenshots/settings-files-light.png" alt="The Files pane in Settings, with one conflict to review and the other files in sync" width="610">
+  </picture>
+</p>
+
 - **See each file's status** from the last sync, and click **Review…** to settle a conflict
 - **Add files**: choose **Add → Choose Files…** (hidden files are shown) or **Add → Enter Path…**, or drag files from Finder onto the list
 - **Remove files**: select them and click **Remove**. They stop syncing on every Mac, existing copies are kept, and **Undo** puts them back on the list
 - **Reset File List…**, in the **⋯** menu, restores the default list (asks first)
 
 **General**
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general-dark.png">
+    <img src="docs/screenshots/settings-general-light.png" alt="The General pane in Settings, with the sync interval, Start at login and update options" width="610">
+  </picture>
+</p>
 
 - **Sync every**: how often to sync, on all your Macs
 - **Start at login**: start DotSync automatically when you log in
