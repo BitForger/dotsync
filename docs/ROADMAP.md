@@ -46,10 +46,10 @@ Goal: no more last-writer-wins guesses.
 
 Goal: the user can tell at a glance whether things are fine, and fix them when they aren't.
 
-- **Status in the menu**: last sync time, a warning badge on conflicts or errors, and per-file state on hover.
-- **Conflict resolver**: a side-by-side diff with "keep mine", "keep iCloud's" and "open both in editor".
-- **Backup history**: browse and restore past versions of any file.
-- **Better settings**: a file picker that shows hidden files, validation and dedupe of paths, Return adds a path, confirm before reset (B13, B14). A login-item toggle that reflects the real `SMAppService` status and links to System Settings when approval is needed (B15). A "Pause syncing" switch.
+- **Status in the menu** ([screenshot](screenshots/menu-light.png)): last sync time, a warning badge on conflicts or errors, and per-file state on hover.
+- **Conflict resolver** ([screenshot](screenshots/conflict-light.png)): a side-by-side diff with "keep mine", "keep iCloud's" and "open both in editor".
+- **Backup history** ([screenshot](screenshots/backups-light.png)): browse and restore past versions of any file.
+- **Better settings** ([screenshot](screenshots/settings-files-light.png)): a file picker that shows hidden files, validation and dedupe of paths, Return adds a path, confirm before reset (B13, B14). A login-item toggle that reflects the real `SMAppService` status and links to System Settings when approval is needed (B15). A "Pause syncing" switch.
 - Settles the deployment target and README requirements, and cleans up deprecations and the asset catalog (B21, B22).
 
 ## Milestone 0.5: More than single files
